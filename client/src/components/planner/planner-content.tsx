@@ -1,28 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronRight, ShoppingCart, Shuffle, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { ChevronDown, ChevronRight, Repeat, ShoppingCart, Shuffle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { InstallPrompt } from "@/components/install-prompt";
 import { WelcomeCard } from "@/components/welcome-card";
 import { MealCalendar } from "@/components/calendar/meal-calendar";
 import { useRecipeCooked } from "@/lib/hooks";
-import { isRealRecipe, longDayLabel, plannerDays } from "@/lib/meals";
+import { daysAgo, isRealRecipe, longDayLabel, nextDateKeys, plannerDays, restoreChange } from "@/lib/meals";
 import { reportError } from "@/lib/notify";
 import { pickMeals } from "@/lib/randomize";
 import { theme } from "@/lib/styles";
 import { DayCard, PastDayCard } from "./day-card";
-import { ShoppingListDialog } from "./shopping-list-dialog";
+import { TonightCard } from "./tonight-card";
 import { usePlanner } from "./use-planner";
 
 export function PlannerContent() {
   const { past, current } = plannerDays();
-  const planner = usePlanner([...past, ...current].map((d) => d.dateKey));
+  const lastWeekDates = nextDateKeys(7, daysAgo(7));
+  const planner = usePlanner([...lastWeekDates, ...past, ...current].map((d) => (typeof d === "string" ? d : d.dateKey)));
   const { recipes, todayKey, getMeal } = planner;
   const { data: cooked = {} } = useRecipeCooked();
   const [showPast, setShowPast] = useState(false);
-  const [showShoppingList, setShowShoppingList] = useState(false);
 
+  const tonight = getMeal(todayKey);
   const pastMealCount = past.filter((d) => getMeal(d.dateKey)).length;
   const unlockedDates = current.map((d) => d.dateKey).filter((date) => !getMeal(date)?.locked);
 
@@ -49,6 +52,14 @@ export function PlannerContent() {
     randomize(unlockedDates, plannedIds(locked), "Picked new meals for your week.");
   };
 
+  // Each day gets what was eaten on the same weekday last week
+  const lastWeek = current.flatMap(({ dateKey }, i) =>
+    getMeal(lastWeekDates[i]) && unlockedDates.includes(dateKey)
+      ? [{ ...restoreChange(dateKey, planner.history[lastWeekDates[i]]), locked: false }]
+      : []
+  );
+  const repeatLastWeek = () => planner.change(lastWeek, "Copied last week's meals.");
+
   const clearWeek = () => {
     const planned = unlockedDates.filter((date) => getMeal(date));
     planner.change(planned.map((date) => ({ date, recipeId: null })), "Cleared the next 7 days.");
@@ -59,6 +70,9 @@ export function PlannerContent() {
   return (
     <div className="w-full min-w-0">
       <h1 className={`${theme.heading} mb-4`}>What&apos;s for Dinner?</h1>
+
+      <InstallPrompt />
+      {tonight && <TonightCard meal={tonight} />}
 
       {recipes.filter(isRealRecipe).length === 0 && <WelcomeCard />}
 
@@ -75,14 +89,19 @@ export function PlannerContent() {
         {/* Planner — right on desktop, top on mobile */}
         <div className="lg:w-[30%] min-w-0 order-1 lg:order-2">
           <div className="flex flex-wrap gap-2 mb-3">
-            <Button onClick={randomizeWeek} disabled={!planner.isLoaded} aria-label="Randomize" className={`${theme.buttonPrimary} min-h-[44px]`}>
-              <Shuffle className="size-4" /> <span className="hidden sm:inline">Randomize</span>
+            <Button onClick={randomizeWeek} disabled={!planner.isLoaded} className={`${theme.buttonPrimary} min-h-[44px]`}>
+              <Shuffle className="size-4" /> Randomize
             </Button>
-            <Button variant="outline" onClick={() => setShowShoppingList(true)} aria-label="Shopping List" className={`${theme.buttonOutline} min-h-[44px]`}>
-              <ShoppingCart className="size-4" /> <span className="hidden sm:inline">Shopping List</span>
-            </Button>
-            <Button variant="outline" onClick={clearWeek} disabled={!planner.isLoaded} aria-label="Clear" className={`${theme.buttonOutline} min-h-[44px]`}>
-              <Trash2 className="size-4" /> <span className="hidden sm:inline">Clear</span>
+            <Link href="/shopping" className={`${theme.buttonOutline} hidden sm:inline-flex items-center gap-1.5 border px-2.5 text-sm min-h-[44px]`}>
+              <ShoppingCart className="size-4" /> Shopping List
+            </Link>
+            {lastWeek.length > 0 && (
+              <Button variant="outline" onClick={repeatLastWeek} disabled={!planner.isLoaded} className={`${theme.buttonOutline} min-h-[44px]`}>
+                <Repeat className="size-4" /> Repeat Last Week
+              </Button>
+            )}
+            <Button variant="outline" onClick={clearWeek} disabled={!planner.isLoaded} className={`${theme.buttonOutline} min-h-[44px]`}>
+              <Trash2 className="size-4" /> Clear
             </Button>
           </div>
 
@@ -122,12 +141,6 @@ export function PlannerContent() {
           </div>
         </div>
       </div>
-
-      <ShoppingListDialog
-        open={showShoppingList}
-        onOpenChange={setShowShoppingList}
-        recipes={current.flatMap((d) => getMeal(d.dateKey)?.recipe ?? []).filter(isRealRecipe)}
-      />
     </div>
   );
 }

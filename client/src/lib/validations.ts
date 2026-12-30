@@ -15,6 +15,8 @@ export const recipeSchema = z.object({
   prepTimeMinutes: z.number().int().nonnegative().max(10000).default(0),
   cookTimeMinutes: z.number().int().nonnegative().max(10000).default(0),
   servings: z.number().int().positive().max(100).default(4),
+  // Shown as a link, so only web addresses are allowed
+  sourceUrl: z.union([z.literal(""), z.url({ protocol: /^https?$/ }).max(2000)]).default(""),
   isFavorite: z.boolean().default(false),
 });
 

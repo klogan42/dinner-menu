@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pickMeals } from "@/lib/randomize";
+import { pickMeals, sortForPicking } from "@/lib/randomize";
 
 const recipe = (id: string, extra = {}) => ({ id, isFavorite: false, ...extra });
 const today = "2026-03-10";
@@ -42,4 +42,13 @@ describe("pickMeals", () => {
     expect(favorites).toBeGreaterThan(30);
     expect(favorites).toBeLessThan(45);
   });
+});
+
+it("sortForPicking puts favorites first and recent meals last", () => {
+  const recipes = [
+    recipe("recent", { isFavorite: true }), recipe("out", { isEatOut: true }), recipe("plain"), recipe("favorite", { isFavorite: true }),
+  ].map((r) => ({ ...r, title: r.id }));
+  expect(sortForPicking(recipes, { recent: ["2026-03-08"], out: ["2026-03-08"] }, today).map((r) => r.id)).toEqual([
+    "favorite", "plain", "out", "recent",
+  ]);
 });

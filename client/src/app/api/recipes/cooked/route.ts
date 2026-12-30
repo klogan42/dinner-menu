@@ -1,17 +1,17 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { MealHistory } from "@/models/MealHistory";
-import { requireUserId } from "@/lib/session";
+import { requirePlanId } from "@/lib/session";
 
 // GET /api/recipes/cooked — returns { [recipeId]: string[] } (dates cooked, newest first)
 export async function GET() {
-  const auth = await requireUserId();
+  const auth = await requirePlanId();
   if (auth.error) return auth.error;
   try {
     await connectDB();
     const entries = await MealHistory.find({
       recipeId: { $exists: true },
-      userId: auth.userId,
+      userId: auth.planId,
     })
       .sort({ date: -1 })
       .lean();

@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 
 const list = vi.hoisted(() => ({ findOne: vi.fn(), updateOne: vi.fn() }));
 vi.mock("@/lib/mongodb", () => ({ connectDB: vi.fn() }));
-vi.mock("@/lib/session", () => ({ requireUserId: async () => ({ userId: "u1" }) }));
+vi.mock("@/lib/session", () => ({ requirePlanId: async () => ({ userId: "someone", planId: "u1" }) }));
 vi.mock("@/models/ShoppingList", () => ({ ShoppingList: list }));
 
 import { GET, PATCH } from "@/app/api/shopping-list/route";

@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { MealHistory } from "@/models/MealHistory";
 import { mealChangesSchema, mealHistoryQuerySchema } from "@/lib/validations";
-import { requireUserId } from "@/lib/session";
+import { requirePlanId } from "@/lib/session";
 import { MealHistoryEntry } from "@/lib/types";
 
 // GET /api/mealhistory?year=2026&month=3
 export async function GET(req: NextRequest) {
-  const auth = await requireUserId();
+  const auth = await requirePlanId();
   if (auth.error) return auth.error;
   try {
     await connectDB();
@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
     const to = `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
 
     const entries = await MealHistory.find({
-      userId: auth.userId,
+      userId: auth.planId,
       date: { $gte: from, $lte: to },
     });
 
@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
 
 // PUT /api/mealhistory — set or clear the meals for one or more dates
 export async function PUT(req: NextRequest) {
-  const auth = await requireUserId();
+  const auth = await requirePlanId();
   if (auth.error) return auth.error;
   try {
     const parsed = mealChangesSchema.safeParse(await req.json().catch(() => null));
@@ -60,7 +60,7 @@ export async function PUT(req: NextRequest) {
     await connectDB();
     await MealHistory.bulkWrite(
       parsed.data.changes.map(({ date, recipeId, restaurantId, leftoversOfId, locked }) => {
-        const filter = { date, userId: auth.userId };
+        const filter = { date, userId: auth.planId };
         if (recipeId === null) return { deleteOne: { filter } };
         const meal = {
           recipeId,

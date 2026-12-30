@@ -11,6 +11,7 @@ import { useRecipe, useDeleteRecipe, useToggleFavorite, useMealHistory, useSetMe
 import { theme } from "@/lib/styles";
 import { nextSevenDateKeys } from "@/lib/meals";
 import { scaleAmount } from "@/lib/amounts";
+import { useWakeLock } from "@/lib/use-wake-lock";
 
 export default function RecipeDetailPage({
   params,
@@ -19,6 +20,7 @@ export default function RecipeDetailPage({
 }) {
   const { id } = use(params);
   const router = useRouter();
+  useWakeLock();
   const { data: recipe, isLoading } = useRecipe(id);
   const [chosenServings, setServings] = useState<number | null>(null);
   const deleteRecipe = useDeleteRecipe();
@@ -72,6 +74,11 @@ export default function RecipeDetailPage({
           </button>
         </div>
         <p className={`text-base ${theme.muted}`}>{recipe.description}</p>
+        {recipe.sourceUrl && (
+          <a href={recipe.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-display text-sm text-amber-700 underline underline-offset-4">
+            {new URL(recipe.sourceUrl).hostname.replace(/^www\./, "")}
+          </a>
+        )}
         <div className="flex flex-wrap gap-1.5 mt-2">
           {recipe.tags.map((tag) => (
             <Badge key={tag} className={theme.tag}>{tag}</Badge>

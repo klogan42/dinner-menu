@@ -22,7 +22,7 @@ export function Toast() {
   return (
     <div
       role={undo ? "status" : "alert"}
-      className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm flex items-center gap-3 bg-white border rounded-xl shadow-lg p-4 ${undo ? "border-amber-300" : "border-red-300"}`}
+      className={`fixed bottom-20 sm:bottom-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm flex items-center gap-3 bg-white border rounded-xl shadow-lg p-4 ${undo ? "border-amber-300" : "border-red-300"}`}
     >
       <p className={`flex-1 font-display text-sm ${undo ? "text-amber-900" : "text-red-600"}`}>{text}</p>
       {undo && (

@@ -3,12 +3,12 @@ import { connectDB } from "@/lib/mongodb";
 import { Recipe } from "@/models/Recipe";
 import { Restaurant } from "@/models/Restaurant";
 import { MealHistory } from "@/models/MealHistory";
-import { requireUserId, isValidId } from "@/lib/session";
+import { requirePlanId, isValidId } from "@/lib/session";
 import { deletedRestaurantSchema } from "@/lib/validations";
 
 // POST /api/restaurants/[id]/restore — undo a delete, given what the delete returned
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await requireUserId();
+  const auth = await requirePlanId();
   if (auth.error) return auth.error;
   try {
     const { id } = await params;
@@ -19,7 +19,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
     await connectDB();
     const { restaurant, visitDates } = parsed.data;
-    const { userId } = auth;
+    const userId = auth.planId;
 
     if (await Restaurant.exists({ _id: id })) {
       return NextResponse.json({ error: "Restaurant already exists" }, { status: 409 });

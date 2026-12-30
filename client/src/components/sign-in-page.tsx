@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { UtensilsCrossed } from "lucide-react";
 import { clearOfflineData } from "@/lib/offline";
 
-export function SignInPage() {
+export function SignInPage({ nextPath }: { nextPath: string }) {
   const router = useRouter();
   const [tab, setTab] = useState<"signin" | "register">("signin");
   const [email, setEmail] = useState("");
@@ -44,14 +44,14 @@ export function SignInPage() {
       if (tab === "register") setTab("signin");
     } else {
       await clearOfflineData();
-      router.push("/");
+      router.push(nextPath);
       router.refresh();
     }
   };
 
   const handleGoogle = async () => {
     await clearOfflineData();
-    signIn("google", { callbackUrl: "/" });
+    signIn("google", { callbackUrl: nextPath });
   };
 
   return (

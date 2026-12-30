@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { Button } from "@/components/ui/button";
+import { HouseholdCard } from "@/components/household-card";
 import { theme } from "@/lib/styles";
 import { deleteAccount, saveAccountName } from "@/lib/account";
 import { clearOfflineData } from "@/lib/offline";
@@ -78,6 +79,8 @@ export default function AccountPage() {
 
       </div>
 
+      <HouseholdCard />
+
       <div className={`${theme.card} p-5 mb-4`}>
         <h2 className="font-display text-amber-900 mb-1">Support Development</h2>
         <p className="text-sm font-display text-amber-700/60 mb-3">
@@ -104,7 +107,7 @@ export default function AccountPage() {
       <div className={`${theme.card} p-5`}>
         <h2 className="font-display text-amber-900 mb-2">Danger Zone</h2>
         <p className="text-sm font-display text-amber-700/60 mb-3">
-          Permanently delete your account and all data.
+          Permanently delete your account and all data. A plan you share stays with the others.
         </p>
         <Button
           variant="destructive"

@@ -4,7 +4,6 @@ import { useQueries, useQuery, useMutation, useQueryClient, QueryClient } from "
 import { api } from "./api";
 import { MealChange, monthsOf } from "./meals";
 import { SAVE_ERROR, offerUndo, reportError } from "./notify";
-import { EMPTY_SHOPPING, ShoppingAction, ShoppingState, applyShoppingAction } from "./shopping";
 import { MealHistoryEntry, Recipe, Restaurant } from "./types";
 
 type MonthHistory = Record<string, MealHistoryEntry>;
@@ -45,7 +44,11 @@ export function useCreateRecipe() {
   return useMutation({
     mutationFn: (recipe: Omit<Recipe, "id" | "createdAt">) =>
       api.createRecipe(recipe),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["recipes"] }),
+    onSuccess: (recipe) => {
+      // Available at once, so the planner can show it before the refetch
+      qc.setQueryData<Recipe[]>(["recipes"], (recipes) => recipes && [recipe, ...recipes]);
+      qc.invalidateQueries({ queryKey: ["recipes"] });
+    },
   });
 }
 
@@ -158,29 +161,6 @@ export function useSetMeals() {
       qc.invalidateQueries({ queryKey: ["restaurant-visits"] });
       qc.invalidateQueries({ queryKey: ["recipe-history"] });
       qc.invalidateQueries({ queryKey: ["recipe-cooked"] });
-    },
-  });
-}
-
-const SHOPPING_KEY = ["shopping-list"];
-
-export function useShoppingState() {
-  return useQuery({ queryKey: SHOPPING_KEY, queryFn: api.getShoppingState });
-}
-
-export function useShoppingAction() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationKey: SHOPPING_KEY,
-    scope: { id: "shopping-list" },
-    mutationFn: (action: ShoppingAction) => api.updateShoppingState(action),
-    onMutate: async (action) => {
-      await qc.cancelQueries({ queryKey: SHOPPING_KEY });
-      qc.setQueryData<ShoppingState>(SHOPPING_KEY, (state) => applyShoppingAction(state ?? EMPTY_SHOPPING, action));
-    },
-    onSettled: () => {
-      // Pick up the server's version once the last change is in; this also reverts failed ones
-      if (qc.isMutating({ mutationKey: SHOPPING_KEY }) === 1) qc.invalidateQueries({ queryKey: SHOPPING_KEY });
     },
   });
 }

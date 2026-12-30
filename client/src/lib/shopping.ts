@@ -44,7 +44,10 @@ export function applyShoppingAction(state: ShoppingState, action: ShoppingAction
       return { ...state, checked: action.checked ? [...others, action.key] : others };
     }
     case "add":
-      return { ...state, items: [...state.items, { id: action.id, name: action.name }] };
+      return {
+        ...state,
+        items: [...state.items.filter((item) => item.id !== action.id), { id: action.id, name: action.name }],
+      };
     case "remove":
       return {
         checked: state.checked.filter((key) => key !== customKey(action.id)),
@@ -99,6 +102,11 @@ function singular(word: string) {
   return word.replace(/s$/, "");
 }
 
+/** The part you'd shop for: "onion, diced" and "onion (red)" are both "onion". */
+function shortName(name: string) {
+  return name.replace(/\(.*\)|,.*$/g, " ").replace(/\s+/g, " ").trim() || name.trim();
+}
+
 function normalizeName(name: string) {
   return name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").map(singular).join(" ");
 }
@@ -126,7 +134,15 @@ const UNITS: [string, string, string[]][] = [
   ["slice", "slices", []],
   ["package", "packages", ["pkg", "pack", "packet"]],
   ["bunch", "bunches", []],
+  ["head", "heads", []],
+  ["jar", "jars", []],
+  ["stick", "sticks", []],
 ];
+
+/** Whether a word is a unit of measure we recognize, in any spelling. */
+export function isKnownUnit(word: string) {
+  return UNITS.some(([key]) => key === normalizeUnit(word).key);
+}
 
 function normalizeUnit(unit: string): { key: string; one: string; many: string } {
   const text = unit.trim().replace(/\.$/, "");
@@ -148,10 +164,11 @@ export function buildShoppingList(
   type Total = { value: number; one: string; many: string };
   const byName = new Map<string, { name: string; totals: Map<string, Total>; notes: Set<string> }>();
 
-  for (const { name, amount, unit } of recipes.flatMap((r) => r.ingredients)) {
+  for (const { name: fullName, amount, unit } of recipes.flatMap((r) => r.ingredients)) {
+    const name = shortName(fullName);
     const nameKey = normalizeName(name);
     if (!nameKey) continue;
-    if (!byName.has(nameKey)) byName.set(nameKey, { name: name.trim(), totals: new Map(), notes: new Set() });
+    if (!byName.has(nameKey)) byName.set(nameKey, { name, totals: new Map(), notes: new Set() });
     const { totals, notes } = byName.get(nameKey)!;
 
     const value = parseAmount(amount);

@@ -11,6 +11,14 @@ export default function TipsPage() {
               <p>Hit the Randomize button on the planner to fill the week from your recipe library. Favorites come up more often, and meals from the last two weeks are skipped when you have enough others. Use the dice icon to change a single day.</p>
             </div>
             <div>
+              <h3 className="text-base text-amber-900 mb-1">Add as You Plan</h3>
+              <p>Type a new meal&rsquo;s name in the picker and tap Add. You can fill in the ingredients later.</p>
+            </div>
+            <div>
+              <h3 className="text-base text-amber-900 mb-1">Plan Together</h3>
+              <p>Invite your household from the Account page to share one plan and shopping list.</p>
+            </div>
+            <div>
               <h3 className="text-base text-amber-900 mb-1">Lock a Day</h3>
               <p>Tap the lock on a planned day to keep it. Randomize and Clear will skip it.</p>
             </div>
@@ -24,6 +32,10 @@ export default function TipsPage() {
         <div>
           <h2 className="text-lg text-amber-900 mb-3 border-b border-amber-300 pb-2">Recipes</h2>
           <div className="space-y-4">
+            <div>
+              <h3 className="text-base text-amber-900 mb-1">Import from a Link</h3>
+              <p>On the Add page, paste a recipe&rsquo;s web address to fill in the form. Some sites block this; you can paste the ingredient list instead.</p>
+            </div>
             <div>
               <h3 className="text-base text-amber-900 mb-1">Tags</h3>
               <p>Tag recipes with categories like quick, crockpot, grill, pasta, or soup. Filter by tag on the Recipes page to narrow down your options.</p>

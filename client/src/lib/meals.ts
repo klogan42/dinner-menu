@@ -13,21 +13,25 @@ export function tagsInUse(recipes: (SystemFlags & { tags: string[] })[]) {
   return [...new Set(recipes.filter(isRealRecipe).flatMap((r) => r.tags))].sort((a, b) => a.localeCompare(b));
 }
 
-/** Date keys for today and the following six days. */
-export function nextSevenDateKeys(today = new Date()) {
-  return Array.from({ length: 7 }, (_, i) => {
+/** Date keys for a date and the days after it. */
+export function nextDateKeys(count: number, today = new Date()) {
+  return Array.from({ length: count }, (_, i) => {
     const date = new Date(today);
     date.setDate(today.getDate() + i);
     return toDateKey(date);
   });
 }
 
-/** The local calendar date a number of days before today. */
-export function dateKeyDaysAgo(days: number, today = new Date()) {
+export const nextSevenDateKeys = (today = new Date()) => nextDateKeys(7, today);
+
+export function daysAgo(days: number, today = new Date()) {
   const date = new Date(today);
   date.setDate(date.getDate() - days);
-  return toDateKey(date);
+  return date;
 }
+
+/** The local calendar date a number of days before today. */
+export const dateKeyDaysAgo = (days: number, today = new Date()) => toDateKey(daysAgo(days, today));
 
 /** Today's date in an IANA time zone. Throws RangeError for an unknown zone. */
 export function dateKeyInTimeZone(timeZone: string, now = new Date()) {

@@ -1,10 +1,9 @@
 import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
-import { Recipe } from "@/models/Recipe";
-import { MealHistory } from "@/models/MealHistory";
-import { toDateKey } from "@/lib/utils";
-import { dateKeyInTimeZone } from "@/lib/meals";
+import { dateKeyInTimeZone, nextSevenDateKeys } from "@/lib/meals";
+import { loadMeals } from "@/lib/plan";
+import { planIdFor } from "@/lib/session";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -39,34 +38,26 @@ export async function GET(req: NextRequest) {
   try {
     await connectDB();
 
-    const todayDow = today.getDay(); // 0 = Sunday
     const sunday = new Date(today);
-    sunday.setDate(today.getDate() - todayDow);
+    sunday.setDate(today.getDate() - today.getDay());
+    const dates = nextSevenDateKeys(sunday);
+    const meals = await loadMeals((await planIdFor(userId)) ?? userId, dates);
 
-    const week: { day: string; date: string; recipe: unknown }[] = [];
-
-    for (let i = 0; i < 7; i++) {
-      const date = new Date(sunday);
-      date.setDate(sunday.getDate() + i);
-      const dateKey = toDateKey(date);
-
-      const entry = await MealHistory.findOne({ date: dateKey, userId });
-      let recipe = null;
-
-      if (entry) {
-        const r = await Recipe.findById(entry.recipeId);
-        if (r) {
-          recipe = {
-            title: r.title,
-            prepTimeMinutes: r.prepTimeMinutes,
-            cookTimeMinutes: r.cookTimeMinutes,
-            ingredients: r.ingredients,
-          };
-        }
-      }
-
-      week.push({ day: DAY_NAMES[i], date: dateKey, recipe });
-    }
+    const week = dates.map((date, i) => {
+      const recipe = meals.get(date)?.recipe;
+      return {
+        day: DAY_NAMES[i],
+        date,
+        recipe: recipe
+          ? {
+              title: recipe.title,
+              prepTimeMinutes: recipe.prepTimeMinutes,
+              cookTimeMinutes: recipe.cookTimeMinutes,
+              ingredients: recipe.ingredients,
+            }
+          : null,
+      };
+    });
 
     return NextResponse.json(week);
   } catch (err) {

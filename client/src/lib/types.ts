@@ -14,6 +14,8 @@ export interface Recipe {
   prepTimeMinutes: number;
   cookTimeMinutes: number;
   servings: number;
+  /** The web page it was imported from. */
+  sourceUrl?: string;
   isFavorite: boolean;
   isEatOut?: boolean;
   isLeftovers?: boolean;

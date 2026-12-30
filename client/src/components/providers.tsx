@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { SessionProvider } from "next-auth/react";
 import { useState, useEffect } from "react";
 import { createQueryClient } from "@/lib/query-client";
+import { ShoppingSync } from "@/components/shopping/use-shopping";
 import { Toast } from "@/components/toast";
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -19,6 +20,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <SessionProvider>
       <QueryClientProvider client={queryClient}>
         {children}
+        <ShoppingSync />
         <Toast />
       </QueryClientProvider>
     </SessionProvider>

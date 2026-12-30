@@ -2,7 +2,7 @@
 
 import { useState, KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, X, Trash2 } from "lucide-react";
+import { ClipboardPaste, Plus, X, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,32 +11,40 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Recipe, Ingredient } from "@/lib/types";
 import { useCreateRecipe, useUpdateRecipe } from "@/lib/hooks";
+import { parseIngredients } from "@/lib/ingredients";
+import type { ImportedRecipe } from "@/lib/recipe-import";
 import { theme } from "@/lib/styles";
 
 interface RecipeFormProps {
+  /** The recipe being edited. */
   recipe?: Recipe;
+  /** Starting values for a new recipe. */
+  initial?: ImportedRecipe;
 }
 
 const emptyIngredient = (): Ingredient => ({ name: "", amount: "", unit: "" });
 
-export function RecipeForm({ recipe }: RecipeFormProps) {
+export function RecipeForm({ recipe, initial }: RecipeFormProps) {
+  const start = recipe ?? initial;
   const router = useRouter();
   const createRecipe = useCreateRecipe();
   const updateRecipe = useUpdateRecipe();
 
-  const [title, setTitle] = useState(recipe?.title ?? "");
-  const [description, setDescription] = useState(recipe?.description ?? "");
+  const [title, setTitle] = useState(start?.title ?? "");
+  const [description, setDescription] = useState(start?.description ?? "");
   const [tags, setTags] = useState<string[]>(recipe?.tags ?? []);
   const [tagInput, setTagInput] = useState("");
   const [ingredients, setIngredients] = useState<Ingredient[]>(
-    recipe?.ingredients?.length ? recipe.ingredients : [emptyIngredient()]
+    start?.ingredients.length ? start.ingredients : [emptyIngredient()]
   );
   const [steps, setSteps] = useState<string[]>(
-    recipe?.steps?.length ? recipe.steps : [""]
+    start?.steps.length ? start.steps : [""]
   );
-  const [prepTime, setPrepTime] = useState(recipe?.prepTimeMinutes ?? 0);
-  const [cookTime, setCookTime] = useState(recipe?.cookTimeMinutes ?? 0);
-  const [servings, setServings] = useState(recipe?.servings ?? 4);
+  const [prepTime, setPrepTime] = useState(start?.prepTimeMinutes ?? 0);
+  const [cookTime, setCookTime] = useState(start?.cookTimeMinutes ?? 0);
+  const [pasting, setPasting] = useState(false);
+  const [pasted, setPasted] = useState("");
+  const [servings, setServings] = useState(start?.servings ?? 4);
 
   const handleTagKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" && tagInput.trim()) {
@@ -51,6 +59,12 @@ export function RecipeForm({ recipe }: RecipeFormProps) {
     const updated = [...ingredients];
     updated[i] = { ...updated[i], [field]: value };
     setIngredients(updated);
+  };
+
+  const addPasted = () => {
+    setIngredients([...ingredients.filter((i) => i.name.trim()), ...parseIngredients(pasted)]);
+    setPasted("");
+    setPasting(false);
   };
 
   const updateStep = (i: number, value: string) => {
@@ -70,6 +84,7 @@ export function RecipeForm({ recipe }: RecipeFormProps) {
       prepTimeMinutes: prepTime,
       cookTimeMinutes: cookTime,
       servings,
+      sourceUrl: start?.sourceUrl ?? "",
       isFavorite: recipe?.isFavorite ?? false,
     };
 
@@ -187,9 +202,37 @@ export function RecipeForm({ recipe }: RecipeFormProps) {
               </div>
             </div>
           ))}
-          <Button type="button" variant="outline" onClick={() => setIngredients([...ingredients, emptyIngredient()])} className={`${theme.buttonOutline} min-h-[44px]`}>
-            <Plus className="size-4" /> Add Ingredient
-          </Button>
+          {pasting ? (
+            <div className="space-y-2">
+              <Label htmlFor="paste" className="font-display">One ingredient per line</Label>
+              <Textarea
+                id="paste"
+                autoFocus
+                value={pasted}
+                onChange={(e) => setPasted(e.target.value)}
+                placeholder={"2 cups rice\n1 onion, diced\n1 lb ground beef"}
+                rows={6}
+                className={theme.input}
+              />
+              <div className="flex gap-2">
+                <Button type="button" onClick={addPasted} disabled={!pasted.trim()} className={`${theme.buttonPrimary} min-h-[44px]`}>
+                  Add These
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setPasting(false)} className={`${theme.buttonOutline} min-h-[44px]`}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => setPasting(true)} className={`${theme.buttonOutline} min-h-[44px]`}>
+                <ClipboardPaste className="size-4" /> Paste a List
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setIngredients([...ingredients, emptyIngredient()])} className={`${theme.buttonOutline} min-h-[44px]`}>
+                <Plus className="size-4" /> Add Ingredient
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 

@@ -7,10 +7,11 @@ const recipe = vi.hoisted(() => ({
   exists: vi.fn(),
   create: vi.fn(),
   findById: vi.fn(),
+  find: vi.fn(),
   findOne: vi.fn(),
   findOneAndDelete: vi.fn(),
 }));
-const restaurant = vi.hoisted(() => ({ findOneAndDelete: vi.fn(), exists: vi.fn(), create: vi.fn() }));
+const restaurant = vi.hoisted(() => ({ find: vi.fn(), findOneAndDelete: vi.fn(), exists: vi.fn(), create: vi.fn() }));
 const mealHistory = vi.hoisted(() => ({
   find: vi.fn(),
   findOne: vi.fn(),
@@ -21,7 +22,8 @@ const mealHistory = vi.hoisted(() => ({
 
 vi.mock("@/lib/mongodb", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/session", () => ({
-  requireUserId: async () => ({ userId: "u1" }),
+  requirePlanId: async () => ({ userId: "someone", planId: "u1" }),
+  planIdFor: async (id: string) => id,
   isValidId: (id: string) => id !== "bad",
 }));
 vi.mock("@/models/Recipe", () => ({ Recipe: recipe }));
@@ -47,7 +49,8 @@ describe("POST /api/recipes/seed", () => {
     const res = await seed();
     expect(res.status).toBe(200);
     expect(recipe.countDocuments).toHaveBeenCalledWith(notSystem);
-    expect(recipe.insertMany).toHaveBeenCalled();
+    const recipes = recipe.insertMany.mock.calls[0][0];
+    expect(recipes[0].ingredients).toContainEqual({ name: "ground beef", amount: "1", unit: "lb" });
   });
 
   it("refuses once the user has a recipe of their own", async () => {
@@ -68,7 +71,11 @@ describe("GET /api/planner/current-week", () => {
     vi.useFakeTimers();
     // Sunday in UTC, still Saturday evening in Chicago
     vi.setSystemTime(new Date("2026-03-15T02:00:00Z"));
-    mealHistory.findOne.mockResolvedValue(null);
+    mealHistory.find.mockReturnValue({
+      lean: async () => [{ date: "2026-03-09", recipeId: "r1" }, { date: "2026-03-10", recipeId: "deleted" }],
+    });
+    recipe.find.mockResolvedValue([{ _id: "r1", toJSON: () => ({ title: "Chili" }) }]);
+    restaurant.find.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -80,6 +87,9 @@ describe("GET /api/planner/current-week", () => {
     const week = await (await currentWeek(request("&tz=America/Chicago"))).json();
     expect(week[0].date).toBe("2026-03-08");
     expect(week[6].date).toBe("2026-03-14");
+    expect(week.map((d: { recipe: { title: string } | null }) => d.recipe?.title)).toEqual([
+      undefined, "Chili", undefined, undefined, undefined, undefined, undefined,
+    ]);
   });
 
   it("rejects an unknown time zone", async () => {

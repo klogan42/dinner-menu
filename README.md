@@ -40,13 +40,14 @@ GitHub Actions runs the same checks on every pull request and on `main`.
 
 ## Features
 
-- Browse and search recipes
+- Browse and search recipes, or import one from a web link
 - Create, edit, and delete recipes
 - Favorite recipes
 - Plan meals for each day of the week
 - Randomize the week, favoring favorites and skipping recent meals and locked days
 - Undo clears, randomizing and deletes
-- Shopping list from planned meals, added up and grouped by aisle, with your own items
+- Shopping list from planned meals, added up and grouped by aisle, with your own items; ticks work offline
+- Share one plan with your household through an invite link
 - Track meal history by date
 - Scale a recipe's ingredients by servings
 - Keep a list of restaurants and log visits
@@ -76,8 +77,20 @@ GitHub Actions runs the same checks on every pull request and on `main`.
 | GET, PATCH | `/api/shopping-list` | Ticked and typed-in shopping items |
 | PATCH, DELETE | `/api/account` | Rename or delete the account |
 | POST | `/api/auth/register` | Create an email and password account |
+| POST | `/api/recipes/import` | Read a recipe from a web page, without saving it |
+| GET | `/api/household` | Who shares your plan |
+| POST | `/api/household/invite`, `/api/household/join` | Create or accept an invite |
+| DELETE | `/api/household/members/{id}` | Leave a plan, or remove someone from yours |
+| GET | `/api/plan?from=2026-03-01&days=7` | Meals and shopping list in one call, for the iOS app |
+| POST, DELETE | `/api/app/token` | Sign the iOS app in or out |
 | GET | `/api/planner/current-week?userId=…&tz=America/Chicago` | This week's plan for scripts |
 
-All endpoints use the signed-in session except `register`, and `current-week`, which needs an
-`x-api-key` header matching `API_SECRET_KEY`. Pass `tz` so "this week" follows your time zone
-rather than the server's.
+Endpoints take the browser session, or the iOS app's `Authorization: Bearer` token. The exceptions
+are `register`, `app/token`, and `current-week`, which needs an `x-api-key` header matching
+`API_SECRET_KEY`. Pass `tz` so "this week" follows your time zone rather than the server's.
+
+### Shared plans
+
+Recipes, meals, restaurants and shopping lists store a plan id in their `userId` field. It's the
+account's own id, or the id of whoever invited them. Use `requirePlanId()` for that data and
+`requireUserId()` for the account itself.

@@ -19,6 +19,10 @@ describe("buildShoppingList", () => {
     ).toEqual({ Onion: "3", Milk: "1 1/2 cups", Oil: "3 tbsp" });
   });
 
+  it("ignores how an ingredient is prepared", () => {
+    expect(amounts(recipe(["onion, diced", "1", ""], ["Onion (red)", "2", ""]))).toEqual({ onion: "3" });
+  });
+
   it("keeps units that differ and amounts that aren't numbers", () => {
     expect(
       amounts(

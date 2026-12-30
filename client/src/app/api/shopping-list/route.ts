@@ -1,33 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { ShoppingList, IShoppingList } from "@/models/ShoppingList";
-import { requireUserId } from "@/lib/session";
-import { ShoppingState, customKey } from "@/lib/shopping";
+import { requirePlanId } from "@/lib/session";
+import { customKey } from "@/lib/shopping";
+import { getShoppingState } from "@/lib/shopping-store";
 import { shoppingActionSchema } from "@/lib/validations";
 
 const MAX_ENTRIES = 500;
-// The list covers a week, so a tick older than that belongs to an earlier shop
-const CHECK_LASTS_MS = 7 * 24 * 60 * 60 * 1000;
-
-function toState(list: IShoppingList | null): ShoppingState {
-  const checked = list?.checked ?? [];
-  const isCurrent = (c: { at: Date }) => c.at.getTime() > Date.now() - CHECK_LASTS_MS;
-  const bought = new Set(checked.filter((c) => !isCurrent(c)).map((c) => c.key));
-  return {
-    checked: checked.filter(isCurrent).map((c) => c.key),
-    items: (list?.items ?? [])
-      .filter((item) => !bought.has(customKey(item.id)))
-      .map(({ id, name }) => ({ id, name })),
-  };
-}
-
 // GET /api/shopping-list — ticks and typed-in items; the client adds what the meal plan needs
 export async function GET() {
-  const auth = await requireUserId();
+  const auth = await requirePlanId();
   if (auth.error) return auth.error;
   try {
     await connectDB();
-    return NextResponse.json(toState(await ShoppingList.findOne({ userId: auth.userId }).lean<IShoppingList>()));
+    return NextResponse.json(await getShoppingState(auth.planId));
   } catch (err) {
     console.error("GET /api/shopping-list error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -36,7 +22,7 @@ export async function GET() {
 
 // PATCH /api/shopping-list — apply one change, so two people shopping don't undo each other
 export async function PATCH(req: NextRequest) {
-  const auth = await requireUserId();
+  const auth = await requirePlanId();
   if (auth.error) return auth.error;
   try {
     const parsed = shoppingActionSchema.safeParse(await req.json().catch(() => null));
@@ -45,7 +31,7 @@ export async function PATCH(req: NextRequest) {
     }
     await connectDB();
     const action = parsed.data;
-    const filter = { userId: auth.userId };
+    const filter = { userId: auth.planId };
     const upsert = { upsert: true };
 
     switch (action.type) {
@@ -58,6 +44,8 @@ export async function PATCH(req: NextRequest) {
         break;
       case "add": {
         const item = { id: action.id, name: action.name };
+        // Sent again after a lost connection, it must not be added twice
+        await ShoppingList.updateOne(filter, { $pull: { items: { id: action.id } } });
         await ShoppingList.updateOne(filter, { $push: { items: { $each: [item], $slice: -MAX_ENTRIES } } }, upsert);
         break;
       }

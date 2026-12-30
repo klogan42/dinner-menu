@@ -1,6 +1,13 @@
 import { DeletedRecipe, DeletedRestaurant, Recipe, Restaurant, MealHistoryEntry } from "./types";
+import type { HouseholdMember } from "./household";
 import type { MealChange } from "./meals";
 import type { ShoppingAction, ShoppingState } from "./shopping";
+
+export class ApiError extends Error {
+  constructor(readonly status: number) {
+    super(`API error: ${status}`);
+  }
+}
 
 async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -8,7 +15,7 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
     ...options,
   });
   if (!res.ok) {
-    throw new Error(`API error: ${res.status} ${res.statusText}`);
+    throw new ApiError(res.status);
   }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
@@ -61,6 +68,12 @@ export const api = {
 
   updateShoppingState: (action: ShoppingAction) =>
     fetchJson<void>("/api/shopping-list", { method: "PATCH", body: JSON.stringify(action) }),
+
+  getHousehold: () => fetchJson<HouseholdMember[]>("/api/household"),
+
+  createInvite: () => fetchJson<{ path: string }>("/api/household/invite", { method: "POST" }),
+
+  removeMember: (id: string) => fetchJson<void>(`/api/household/members/${id}`, { method: "DELETE" }),
 
   // Restaurants
   getRestaurants: () => fetchJson<Restaurant[]>("/api/restaurants"),

@@ -7,6 +7,15 @@
   "background_color": "#fffbeb",
   "theme_color": "#f59e0b",
   "orientation": "portrait-primary",
+  "share_target": {
+    "action": "/add",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  },
+  "shortcuts": [
+    { "name": "Shopping List", "url": "/shopping" },
+    { "name": "Add a Recipe", "url": "/add" }
+  ],
   "icons": [
     {
       "src": "/icons/icon-192.png",

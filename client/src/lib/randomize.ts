@@ -21,6 +21,20 @@ function daysBetween(a: string, b: string) {
   return Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
 }
 
+/** Best choices first: favorites, then other recipes, with recently eaten ones last. */
+export function sortForPicking<T extends Candidate & { title: string }>(
+  recipes: T[],
+  cooked: Record<string, string[]>,
+  today: string
+): T[] {
+  const rank = (recipe: T) => {
+    if (!isRealRecipe(recipe)) return 2;
+    const recent = cooked[recipe.id]?.some((date) => daysBetween(date, today) <= RECENT_DAYS);
+    return recent ? 3 : recipe.isFavorite ? 0 : 1;
+  };
+  return [...recipes].sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
+}
+
 /** Draws every item once, in random order, with heavier items tending to come first. */
 function weightedShuffle<T>(items: T[], weight: (item: T) => number, random: () => number) {
   const pool = [...items];

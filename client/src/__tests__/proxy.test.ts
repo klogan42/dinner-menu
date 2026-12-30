@@ -12,11 +12,17 @@ const run = (path: string) =>
   );
 
 describe("proxy without a session", () => {
-  it("lets the API-key endpoint check its own key", () => {
-    expect(run("/api/planner/current-week")).toBeUndefined();
+  it.each(["/api/planner/current-week", "/api/recipes", "/join/abc", "/"])("lets %s through", (path) => {
+    expect(run(path)).toBeUndefined();
   });
 
-  it.each(["/recipes", "/api/recipes", "/api/planner/other"])("still redirects %s", (path) => {
-    expect(run(path)?.status).toBe(307);
+  it.each(["/recipes", "/shopping", "/account"])("sends %s to the landing page", (path) => {
+    expect(run(path)?.headers.get("location")).toBe("http://localhost/");
+  });
+
+  it("asks the iOS app's sheet to sign in, then comes back", () => {
+    expect(run("/app/connect?challenge=abc")?.headers.get("location")).toBe(
+      "http://localhost/signin?next=%2Fapp%2Fconnect%3Fchallenge%3Dabc"
+    );
   });
 });

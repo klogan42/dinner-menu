@@ -32,6 +32,7 @@ export function DayCard({ day, planner, onRandomize, formatLastAte }: DayCardPro
   const { dateKey } = day;
   const meal = planner.getMeal(dateKey);
   const label = longDayLabel(day.date);
+  const minutes = meal ? meal.recipe.prepTimeMinutes + meal.recipe.cookTimeMinutes : 0;
   const openRecipes = () => planner.togglePicker(dateKey, "recipe");
 
   const dice = (
@@ -45,9 +46,9 @@ export function DayCard({ day, planner, onRandomize, formatLastAte }: DayCardPro
       <CardContent className="p-3 min-w-0">
         <div className="flex items-center justify-between gap-1 mb-0.5">
           <DayHeading day={day} />
-          {meal && isRealRecipe(meal.recipe) && (
+          {meal && isRealRecipe(meal.recipe) && minutes > 0 && (
             <span className="text-xs text-amber-600/40 flex items-center gap-1 shrink-0">
-              <Clock className="size-3.5" /> {meal.recipe.prepTimeMinutes + meal.recipe.cookTimeMinutes}m
+              <Clock className="size-3.5" /> {minutes}m
             </span>
           )}
         </div>

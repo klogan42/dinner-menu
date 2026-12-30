@@ -19,8 +19,9 @@ export function MealPicker({ planner, date, formatLastAte }: MealPickerProps) {
     case "recipe":
       return recipes ? (
         <RecipePickerDropdown
-          recipes={recipes}
+          recipes={planner.pickerRecipes}
           onSelect={(id) => planner.assignRecipe(picker.date, id)}
+          onAdd={(title) => planner.addRecipe(picker.date, title)}
           onClose={closePicker}
           formatLastAte={formatLastAte}
         />

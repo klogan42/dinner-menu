@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
-import { useMealHistory, useRecipes, useRestaurants, useSetMeals } from "@/lib/hooks";
+import { useCreateRecipe, useMealHistory, useRecipeCooked, useRecipes, useRestaurants, useSetMeals } from "@/lib/hooks";
 import { MealChange, dateKeyDaysAgo, isRealRecipe, restoreChange } from "@/lib/meals";
 import { dismissNotice, offerUndo } from "@/lib/notify";
+import { sortForPicking } from "@/lib/randomize";
 import { Recipe } from "@/lib/types";
 import { toDateKey } from "@/lib/utils";
 
@@ -11,7 +12,9 @@ export type PickerKind = "recipe" | "restaurant" | "leftovers";
 export function usePlanner(dateKeys: string[]) {
   const { data: recipes } = useRecipes();
   const { data: restaurants } = useRestaurants();
+  const { data: cooked } = useRecipeCooked();
   const setMeals = useSetMeals();
+  const createRecipe = useCreateRecipe();
   const [picker, setPicker] = useState<{ date: string; kind: PickerKind } | null>(null);
 
   // The leftovers picker needs the last week, whichever dates are on screen
@@ -21,6 +24,8 @@ export function usePlanner(dateKeys: string[]) {
 
   const recipesById = useMemo(() => new Map(recipes?.map((r) => [r.id, r])), [recipes]);
   const restaurantsById = useMemo(() => new Map(restaurants?.map((r) => [r.id, r])), [restaurants]);
+
+  const pickerRecipes = useMemo(() => sortForPicking(recipes ?? [], cooked ?? {}, todayKey), [recipes, cooked, todayKey]);
 
   /** The meal on a date, or undefined when it's empty or its recipe no longer exists. */
   const getMeal = (date: string) => {
@@ -67,6 +72,18 @@ export function usePlanner(dateKeys: string[]) {
     else setPicker(null);
   };
 
+  /** Saves a new recipe with only a name, and plans it. Details can be filled in later. */
+  const addRecipe = (date: string, title: string) => {
+    setPicker(null);
+    createRecipe.mutate(
+      {
+        title, description: "", tags: [], ingredients: [], steps: [],
+        prepTimeMinutes: 0, cookTimeMinutes: 0, servings: 4, isFavorite: false,
+      },
+      { onSuccess: (recipe) => change([{ date, recipeId: recipe.id }]) }
+    );
+  };
+
   const assignRestaurant = (date: string, restaurantId: string) => {
     const recipeId = recipes?.find((r) => r.isEatOut)?.id;
     if (recipeId) change([{ date, recipeId, restaurantId }]);
@@ -85,10 +102,10 @@ export function usePlanner(dateKeys: string[]) {
   };
 
   return {
-    recipes, restaurants, isLoaded, todayKey, picker,
+    history, recipes, pickerRecipes, restaurants, isLoaded, todayKey, picker,
     getMeal, getRecentMeals, change, toggleLock, togglePicker,
     closePicker: () => setPicker(null),
-    assignRecipe, assignRestaurant, assignLeftovers,
+    assignRecipe, addRecipe, assignRestaurant, assignLeftovers,
   };
 }
 
