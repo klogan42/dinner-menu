@@ -12,8 +12,9 @@ settings are managed on the website.
 Debug builds talk to `http://localhost:3000`, and Release builds to `https://dinnertable.space`. Change
 either in `Config/`.
 
-To run on your own iPhone, create `Config/Local.xcconfig` with `DEVELOPMENT_TEAM = <your team id>`, and
-use the Release configuration, since `localhost` on the phone isn't your Mac.
+To run on your own iPhone, choose the **DinnerTable iPhone** scheme, which uses the live site, since
+`localhost` on the phone isn't your Mac. Pick your team for each target under Signing & Capabilities, or
+put `DEVELOPMENT_TEAM = <your team id>` in `Config/Local.xcconfig`.
 
 ## Layout
 
