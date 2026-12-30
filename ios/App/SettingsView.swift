@@ -15,16 +15,16 @@ struct SettingsView: View {
                 }
                 Section {
                     Button("Sign Out", role: .destructive) { isConfirming = true }
+                        .confirmationDialog("Sign out of Dinner Table?", isPresented: $isConfirming, titleVisibility: .visible) {
+                            Button("Sign Out", role: .destructive) { Task { await model.signOut() } }
+                        }
                 } footer: {
                     if model.unsentCount > 0 { Text("Shopping changes that haven't synced will be lost.") }
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Settings")
-            .confirmationDialog("Sign out of Dinner Table?", isPresented: $isConfirming, titleVisibility: .visible) {
-                Button("Sign Out", role: .destructive) { Task { await model.signOut() } }
-            }
         }
     }
 }

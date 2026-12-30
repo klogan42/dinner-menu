@@ -34,10 +34,13 @@ final class AppModel {
                 var latest = try await api.plan()
                 guard isSignedIn else { return }
                 for action in LocalStore.outbox { latest.apply(action) }
-                plan = latest
-                LocalStore.plan = latest
+                if latest != plan {
+                    let daysChanged = latest.days != plan?.days
+                    plan = latest
+                    LocalStore.plan = latest
+                    if daysChanged { WidgetCenter.shared.reloadAllTimelines() }
+                }
                 isOffline = false
-                WidgetCenter.shared.reloadAllTimelines()
             } catch {
                 handle(error)
             }

@@ -21,7 +21,7 @@ struct RecipeView: View {
                 Section("Ingredients") {
                     ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, item in
                         let quantity = [item.amount, item.unit].filter { !$0.isEmpty }.joined(separator: " ")
-                        Text(quantity.isEmpty ? item.name : "**\(quantity)** \(item.name)")
+                        (quantity.isEmpty ? Text(item.name) : Text("\(Text(quantity).bold()) \(item.name)"))
                     }
                 }
             }
@@ -40,7 +40,7 @@ struct RecipeView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.background.ignoresSafeArea())
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         // Keep the screen on while cooking

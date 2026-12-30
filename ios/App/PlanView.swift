@@ -27,7 +27,7 @@ struct PlanView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Dinner")
             .navigationDestination(for: Recipe.self) { RecipeView(recipe: $0) }
             .refreshable { await model.refresh() }
@@ -116,7 +116,7 @@ private struct MealPicker: View {
                 ForEach(matches) { recipe in
                     Button { choose(recipe) } label: {
                         HStack {
-                            Text(recipe.title).foregroundStyle(.primary)
+                            Text(recipe.title).foregroundStyle(Color.primary)
                             Spacer()
                             if recipe.isFavorite {
                                 Image(systemName: "star.fill").foregroundStyle(Theme.accent).accessibilityLabel("Favorite")
@@ -125,6 +125,8 @@ private struct MealPicker: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background.ignoresSafeArea())
             .searchable(text: $search, prompt: "Search recipes")
             .navigationTitle(DateKey.date(day.date)?.formatted(.dateTime.weekday(.wide).month().day()) ?? "Dinner")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }

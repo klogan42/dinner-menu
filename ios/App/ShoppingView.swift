@@ -32,16 +32,9 @@ struct ShoppingView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.background)
+            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Shopping")
             .refreshable { await model.refresh() }
-            .task {
-                // Pick up what others tick off while this list is open
-                while !Task.isCancelled {
-                    await model.refresh()
-                    try? await Task.sleep(for: .seconds(20))
-                }
-            }
         }
     }
 

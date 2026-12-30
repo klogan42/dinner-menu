@@ -10,8 +10,12 @@ struct DinnerTableApp: App {
             RootView()
                 .environment(model)
                 .tint(Theme.accent)
-                .onChange(of: scenePhase, initial: true) {
-                    if scenePhase == .active { Task { await model.refresh() } }
+                .task(id: scenePhase) {
+                    // While the app is open, pick up others' changes and retry after losing the connection
+                    while scenePhase == .active && !Task.isCancelled {
+                        await model.refresh()
+                        try? await Task.sleep(for: .seconds(20))
+                    }
                 }
         }
     }

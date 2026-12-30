@@ -108,6 +108,7 @@ export function SignInPage({ nextPath }: { nextPath: string }) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Your name" aria-label="Your name"
+              autoComplete="name"
               className="w-full px-4 py-3 border border-amber-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 font-display text-amber-900 placeholder:text-amber-400/60"
             />
           )}
@@ -116,6 +117,7 @@ export function SignInPage({ nextPath }: { nextPath: string }) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Email" aria-label="Email"
+            autoComplete="username"
             required
             className="w-full px-4 py-3 border border-amber-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 font-display text-amber-900 placeholder:text-amber-400/60"
           />
@@ -124,6 +126,7 @@ export function SignInPage({ nextPath }: { nextPath: string }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Password" aria-label="Password"
+            autoComplete={tab === "register" ? "new-password" : "current-password"}
             required
             minLength={8}
             className="w-full px-4 py-3 border border-amber-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 font-display text-amber-900 placeholder:text-amber-400/60"
