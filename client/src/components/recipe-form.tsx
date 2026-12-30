@@ -2,7 +2,7 @@
 
 import { useState, KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, X, Trash2 } from "lucide-react";
+import { ClipboardPaste, Plus, X, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,32 +11,40 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Recipe, Ingredient } from "@/lib/types";
 import { useCreateRecipe, useUpdateRecipe } from "@/lib/hooks";
+import { parseIngredients } from "@/lib/ingredients";
+import type { ImportedRecipe } from "@/lib/recipe-import";
 import { theme } from "@/lib/styles";
 
 interface RecipeFormProps {
+  /** The recipe being edited. */
   recipe?: Recipe;
+  /** Starting values for a new recipe. */
+  initial?: ImportedRecipe;
 }
 
 const emptyIngredient = (): Ingredient => ({ name: "", amount: "", unit: "" });
 
-export function RecipeForm({ recipe }: RecipeFormProps) {
+export function RecipeForm({ recipe, initial }: RecipeFormProps) {
+  const start = recipe ?? initial;
   const router = useRouter();
   const createRecipe = useCreateRecipe();
   const updateRecipe = useUpdateRecipe();
 
-  const [title, setTitle] = useState(recipe?.title ?? "");
-  const [description, setDescription] = useState(recipe?.description ?? "");
+  const [title, setTitle] = useState(start?.title ?? "");
+  const [description, setDescription] = useState(start?.description ?? "");
   const [tags, setTags] = useState<string[]>(recipe?.tags ?? []);
   const [tagInput, setTagInput] = useState("");
   const [ingredients, setIngredients] = useState<Ingredient[]>(
-    recipe?.ingredients?.length ? recipe.ingredients : [emptyIngredient()]
+    start?.ingredients.length ? start.ingredients : [emptyIngredient()]
   );
   const [steps, setSteps] = useState<string[]>(
-    recipe?.steps?.length ? recipe.steps : [""]
+    start?.steps.length ? start.steps : [""]
   );
-  const [prepTime, setPrepTime] = useState(recipe?.prepTimeMinutes ?? 0);
-  const [cookTime, setCookTime] = useState(recipe?.cookTimeMinutes ?? 0);
-  const [servings, setServings] = useState(recipe?.servings ?? 4);
+  const [prepTime, setPrepTime] = useState(start?.prepTimeMinutes ?? 0);
+  const [cookTime, setCookTime] = useState(start?.cookTimeMinutes ?? 0);
+  const [pasting, setPasting] = useState(false);
+  const [pasted, setPasted] = useState("");
+  const [servings, setServings] = useState(start?.servings ?? 4);
 
   const handleTagKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" && tagInput.trim()) {
@@ -51,6 +59,12 @@ export function RecipeForm({ recipe }: RecipeFormProps) {
     const updated = [...ingredients];
     updated[i] = { ...updated[i], [field]: value };
     setIngredients(updated);
+  };
+
+  const addPasted = () => {
+    setIngredients([...ingredients.filter((i) => i.name.trim()), ...parseIngredients(pasted)]);
+    setPasted("");
+    setPasting(false);
   };
 
   const updateStep = (i: number, value: string) => {
@@ -70,15 +84,20 @@ export function RecipeForm({ recipe }: RecipeFormProps) {
       prepTimeMinutes: prepTime,
       cookTimeMinutes: cookTime,
       servings,
+      sourceUrl: start?.sourceUrl ?? "",
       isFavorite: recipe?.isFavorite ?? false,
     };
 
-    if (recipe) {
-      await updateRecipe.mutateAsync({ id: recipe.id, recipe: data });
-      router.push(`/recipes/${recipe.id}`);
-    } else {
-      await createRecipe.mutateAsync(data);
-      router.push("/");
+    try {
+      if (recipe) {
+        await updateRecipe.mutateAsync({ id: recipe.id, recipe: data });
+        router.push(`/recipes/${recipe.id}`);
+      } else {
+        await createRecipe.mutateAsync(data);
+        router.push("/");
+      }
+    } catch {
+      // The error banner explains; keep the form so nothing typed is lost.
     }
   };
 
@@ -134,7 +153,7 @@ export function RecipeForm({ recipe }: RecipeFormProps) {
               {tags.map((tag) => (
                 <Badge key={tag} className="bg-amber-100 text-amber-800 gap-1 px-2.5 py-1 text-sm">
                   {tag}
-                  <button type="button" onClick={() => setTags(tags.filter((t) => t !== tag))} className="p-0.5">
+                  <button type="button" onClick={() => setTags(tags.filter((t) => t !== tag))} aria-label={`Remove tag ${tag}`} className="p-0.5">
                     <X className="size-3.5" />
                   </button>
                 </Badge>
@@ -144,7 +163,7 @@ export function RecipeForm({ recipe }: RecipeFormProps) {
               value={tagInput}
               onChange={(e) => setTagInput(e.target.value)}
               onKeyDown={handleTagKeyDown}
-              placeholder="Type a tag and press Enter"
+              placeholder="Type a tag and press Enter" aria-label="Add a tag"
               className={theme.input}
             />
           </div>
@@ -162,30 +181,58 @@ export function RecipeForm({ recipe }: RecipeFormProps) {
               <div className="flex-1">
                 <Label className="sm:hidden font-display">Name</Label>
                 {i === 0 && <Label className="hidden sm:block font-display">Name</Label>}
-                <Input value={ing.name} onChange={(e) => updateIngredient(i, "name", e.target.value)} placeholder="Ingredient" className={theme.input} />
+                <Input value={ing.name} onChange={(e) => updateIngredient(i, "name", e.target.value)} placeholder="Ingredient" aria-label={`Ingredient ${i + 1} name`} className={theme.input} />
               </div>
               <div className="flex gap-2 items-end">
                 <div className="flex-1 sm:w-20 sm:flex-none">
                   <Label className="sm:hidden font-display">Amount</Label>
                   {i === 0 && <Label className="hidden sm:block font-display">Amt</Label>}
-                  <Input value={ing.amount} onChange={(e) => updateIngredient(i, "amount", e.target.value)} placeholder="1" className={theme.input} />
+                  <Input value={ing.amount} onChange={(e) => updateIngredient(i, "amount", e.target.value)} placeholder="1" aria-label={`Ingredient ${i + 1} amount`} className={theme.input} />
                 </div>
                 <div className="flex-1 sm:w-20 sm:flex-none">
                   <Label className="sm:hidden font-display">Unit</Label>
                   {i === 0 && <Label className="hidden sm:block font-display">Unit</Label>}
-                  <Input value={ing.unit} onChange={(e) => updateIngredient(i, "unit", e.target.value)} placeholder="cup" className={theme.input} />
+                  <Input value={ing.unit} onChange={(e) => updateIngredient(i, "unit", e.target.value)} placeholder="cup" aria-label={`Ingredient ${i + 1} unit`} className={theme.input} />
                 </div>
                 {ingredients.length > 1 && (
-                  <Button type="button" variant="ghost" size="icon" onClick={() => setIngredients(ingredients.filter((_, j) => j !== i))} className="text-stone-400 hover:text-red-500 shrink-0 min-h-[44px] min-w-[44px]">
+                  <Button type="button" variant="ghost" size="icon" onClick={() => setIngredients(ingredients.filter((_, j) => j !== i))} aria-label={`Remove ingredient ${i + 1}`} className="text-stone-400 hover:text-red-500 shrink-0 min-h-[44px] min-w-[44px]">
                     <Trash2 className="size-5" />
                   </Button>
                 )}
               </div>
             </div>
           ))}
-          <Button type="button" variant="outline" onClick={() => setIngredients([...ingredients, emptyIngredient()])} className={`${theme.buttonOutline} min-h-[44px]`}>
-            <Plus className="size-4" /> Add Ingredient
-          </Button>
+          {pasting ? (
+            <div className="space-y-2">
+              <Label htmlFor="paste" className="font-display">One ingredient per line</Label>
+              <Textarea
+                id="paste"
+                autoFocus
+                value={pasted}
+                onChange={(e) => setPasted(e.target.value)}
+                placeholder={"2 cups rice\n1 onion, diced\n1 lb ground beef"}
+                rows={6}
+                className={theme.input}
+              />
+              <div className="flex gap-2">
+                <Button type="button" onClick={addPasted} disabled={!pasted.trim()} className={`${theme.buttonPrimary} min-h-[44px]`}>
+                  Add These
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setPasting(false)} className={`${theme.buttonOutline} min-h-[44px]`}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" onClick={() => setPasting(true)} className={`${theme.buttonOutline} min-h-[44px]`}>
+                <ClipboardPaste className="size-4" /> Paste a List
+              </Button>
+              <Button type="button" variant="outline" onClick={() => setIngredients([...ingredients, emptyIngredient()])} className={`${theme.buttonOutline} min-h-[44px]`}>
+                <Plus className="size-4" /> Add Ingredient
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -200,9 +247,9 @@ export function RecipeForm({ recipe }: RecipeFormProps) {
               <span className="text-base font-display text-amber-600 mt-2.5 w-6 text-right shrink-0">
                 {i + 1}.
               </span>
-              <Textarea value={step} onChange={(e) => updateStep(i, e.target.value)} placeholder="Describe this step..." rows={2} className={`flex-1 text-base ${theme.input}`} />
+              <Textarea value={step} onChange={(e) => updateStep(i, e.target.value)} placeholder="Describe this step..." aria-label={`Step ${i + 1}`} rows={2} className={`flex-1 text-base ${theme.input}`} />
               {steps.length > 1 && (
-                <Button type="button" variant="ghost" size="icon" onClick={() => setSteps(steps.filter((_, j) => j !== i))} className="text-stone-400 hover:text-red-500 shrink-0 mt-1 min-h-[44px] min-w-[44px]">
+                <Button type="button" variant="ghost" size="icon" onClick={() => setSteps(steps.filter((_, j) => j !== i))} aria-label={`Remove step ${i + 1}`} className="text-stone-400 hover:text-red-500 shrink-0 mt-1 min-h-[44px] min-w-[44px]">
                   <Trash2 className="size-5" />
                 </Button>
               )}

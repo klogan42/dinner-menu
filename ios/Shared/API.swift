@@ -1,0 +1,147 @@
+import Foundation
+
+enum APIError: LocalizedError {
+    case signedOut
+    case server(status: Int, message: String?)
+
+    var errorDescription: String? {
+        switch self {
+        case .signedOut: "Please sign in again."
+        case let .server(_, message): message ?? "Something went wrong. Please try again."
+        }
+    }
+
+    /// Whether sending the same request again could never work.
+    var isPermanent: Bool {
+        if case let .server(status, _) = self { return (400..<500).contains(status) && status != 408 && status != 429 }
+        return false
+    }
+}
+
+struct API {
+    var baseURL = AppConfig.baseURL
+    var token: String?
+
+    /// Uses the saved sign-in, or throws if there isn't one.
+    static func signedIn() throws -> API {
+        guard let token = TokenStore.token else { throw APIError.signedOut }
+        return API(token: token)
+    }
+
+    // Cookies are off so the token is always what identifies the user
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        config.timeoutIntervalForRequest = 20
+        return URLSession(configuration: config)
+    }()
+
+    private struct Failure: Decodable { var error: String }
+
+    @discardableResult
+    private func send(_ method: String, _ path: String, query: [String: String] = [:], body: (any Encodable)? = nil) async throws -> Data {
+        var url = baseURL.appending(path: path)
+        if !query.isEmpty { url.append(queryItems: query.map { URLQueryItem(name: $0.key, value: $0.value) }) }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(body)
+        }
+        let (data, response) = try await Self.session.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 && token != nil { throw APIError.signedOut }
+        guard (200..<300).contains(status) else {
+            throw APIError.server(status: status, message: (try? JSONDecoder().decode(Failure.self, from: data))?.error)
+        }
+        return data
+    }
+
+    // MARK: Plan
+
+    func plan(from date: Date = .now, days: Int = 7) async throws -> Plan {
+        let data = try await send("GET", "api/plan", query: ["from": DateKey.make(date), "days": String(days)])
+        return try JSONDecoder().decode(Plan.self, from: data)
+    }
+
+    func recipes() async throws -> [Recipe] {
+        try JSONDecoder().decode([Recipe].self, from: await send("GET", "api/recipes"))
+    }
+
+    private struct MealChange: Encodable {
+        var date: String
+        var recipeId: String?
+
+        // The server tells "clear this day" (null) apart from a missing field
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(date, forKey: .date)
+            try c.encode(recipeId, forKey: .recipeId)
+        }
+        enum CodingKeys: String, CodingKey { case date, recipeId }
+    }
+
+    /// Plans a recipe for a day, or clears the day when it's nil.
+    func setMeal(_ recipeId: String?, on date: String) async throws {
+        try await send("PUT", "api/mealhistory", body: ["changes": [MealChange(date: date, recipeId: recipeId)]])
+    }
+
+    func updateShopping(_ action: ShoppingAction) async throws {
+        try await send("PATCH", "api/shopping-list", body: action)
+    }
+
+    // MARK: Saving from Safari
+
+    struct NewRecipe: Codable {
+        var title: String
+        var description: String
+        var ingredients: [Ingredient]
+        var steps: [String]
+        var prepTimeMinutes: Int
+        var cookTimeMinutes: Int
+        var servings: Int
+        var sourceUrl: String
+    }
+
+    /// Reads a recipe from a web page and saves it. Returns its title.
+    func importRecipe(from url: URL) async throws -> String {
+        let data = try await send("POST", "api/recipes/import", body: ["url": url.absoluteString])
+        let recipe = try JSONDecoder().decode(NewRecipe.self, from: data)
+        try await send("POST", "api/recipes", body: recipe)
+        return recipe.title
+    }
+
+    // MARK: Sign-in
+
+    func redeem(code: String, verifier: String) async throws -> String {
+        struct Answer: Decodable { var token: String }
+        let data = try await send("POST", "api/app/token", body: ["code": code, "verifier": verifier])
+        return try JSONDecoder().decode(Answer.self, from: data).token
+    }
+
+    func signOut() async throws {
+        try await send("DELETE", "api/app/token")
+    }
+}
+
+/// Sends queued shopping changes in order, stopping at the first that can't get through.
+enum ShoppingOutbox {
+    static func add(_ action: ShoppingAction) {
+        LocalStore.outbox.append(action)
+        LocalStore.plan?.apply(action)
+    }
+
+    static func flush(using api: API) async throws {
+        while let action = LocalStore.outbox.first {
+            do {
+                try await api.updateShopping(action)
+            } catch let error as APIError where error.isPermanent {
+                // The server will never take this one; drop it so the rest can go
+            }
+            // Changes may have been added while waiting, but only ever at the end
+            if LocalStore.outbox.first == action { LocalStore.outbox.removeFirst() }
+        }
+    }
+}

@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { MealHistory } from "@/models/MealHistory";
-import { requireUserId } from "@/lib/session";
+import { requirePlanId } from "@/lib/session";
 
 // GET /api/restaurants/visits — returns { [restaurantId]: lastVisitDate }
 export async function GET() {
-  const auth = await requireUserId();
+  const auth = await requirePlanId();
   if (auth.error) return auth.error;
   try {
     await connectDB();
     const entries = await MealHistory.find({
-      userId: auth.userId,
+      userId: auth.planId,
       restaurantId: { $ne: null, $exists: true },
     }).sort({ date: -1 });
 

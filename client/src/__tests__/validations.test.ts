@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   recipeSchema,
   restaurantSchema,
-  mealHistoryUpdateSchema,
+  mealChangeSchema,
   dateParamSchema,
   mealHistoryQuerySchema,
 } from "@/lib/validations";
@@ -44,33 +44,33 @@ describe("mealHistoryQuerySchema", () => {
   });
 });
 
-describe("mealHistoryUpdateSchema", () => {
+describe("mealChangeSchema", () => {
   it("accepts recipeId with null", () => {
-    const result = mealHistoryUpdateSchema.safeParse({ recipeId: null });
+    const result = mealChangeSchema.safeParse({ date: "2026-03-01", recipeId: null });
     expect(result.success).toBe(true);
   });
 
   it("accepts recipeId with string", () => {
-    const result = mealHistoryUpdateSchema.safeParse({ recipeId: "abc123" });
+    const result = mealChangeSchema.safeParse({ date: "2026-03-01", recipeId: "abc123" });
     expect(result.success).toBe(true);
   });
 
   it("accepts optional restaurantId", () => {
-    const result = mealHistoryUpdateSchema.safeParse({ recipeId: "abc", restaurantId: "rest1" });
+    const result = mealChangeSchema.safeParse({ date: "2026-03-01", recipeId: "abc", restaurantId: "rest1" });
     expect(result.success).toBe(true);
   });
 
   it("accepts optional leftoversOfId", () => {
-    const result = mealHistoryUpdateSchema.safeParse({ recipeId: "abc", leftoversOfId: "orig1" });
+    const result = mealChangeSchema.safeParse({ date: "2026-03-01", recipeId: "abc", leftoversOfId: "orig1" });
     expect(result.success).toBe(true);
   });
 
   it("rejects empty recipeId string", () => {
-    expect(mealHistoryUpdateSchema.safeParse({ recipeId: "" }).success).toBe(false);
+    expect(mealChangeSchema.safeParse({ date: "2026-03-01", recipeId: "" }).success).toBe(false);
   });
 
   it("rejects missing recipeId", () => {
-    expect(mealHistoryUpdateSchema.safeParse({}).success).toBe(false);
+    expect(mealChangeSchema.safeParse({ date: "2026-03-01" }).success).toBe(false);
   });
 });
 

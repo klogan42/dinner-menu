@@ -36,12 +36,16 @@ export function RestaurantForm({ restaurant }: RestaurantFormProps) {
       isFavorite: restaurant?.isFavorite ?? false,
     };
 
-    if (restaurant) {
-      await updateRestaurant.mutateAsync({ id: restaurant.id, restaurant: data });
-      router.push(`/restaurants/${restaurant.id}`);
-    } else {
-      const created = await createRestaurant.mutateAsync(data);
-      router.push(`/restaurants/${created.id}`);
+    try {
+      if (restaurant) {
+        await updateRestaurant.mutateAsync({ id: restaurant.id, restaurant: data });
+        router.push(`/restaurants/${restaurant.id}`);
+      } else {
+        const created = await createRestaurant.mutateAsync(data);
+        router.push(`/restaurants/${created.id}`);
+      }
+    } catch {
+      // The error banner explains; keep the form so nothing typed is lost.
     }
   };
 
@@ -82,7 +86,7 @@ export function RestaurantForm({ restaurant }: RestaurantFormProps) {
                 <button
                   key={star}
                   type="button"
-                  onClick={() => setRating(star === rating ? 0 : star)}
+                  onClick={() => setRating(star === rating ? 0 : star)} aria-label={`${star} ${star === 1 ? "star" : "stars"}`} aria-pressed={star === rating}
                   className="p-1 min-h-[44px] min-w-[44px] flex items-center justify-center"
                 >
                   <Star

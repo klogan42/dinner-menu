@@ -1,42 +1,42 @@
-const CACHE_NAME = "dinner-table-v1";
+// The app clears caches starting with "dinner-table-data" on sign-in and sign-out (src/lib/offline.ts).
+const DATA_CACHE = "dinner-table-data-v2";
+const STATIC_CACHE = "dinner-table-static-v2";
 
-// Cache the app shell on install
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(["/", "/recipes", "/restaurants"])
-    )
-  );
-  self.skipWaiting();
-});
+self.addEventListener("install", () => self.skipWaiting());
 
 // Clean up old caches on activate
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((k) => k !== DATA_CACHE && k !== STATIC_CACHE).map((k) => caches.delete(k)))
+      )
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
-// Network-first strategy: try network, fall back to cache
+// Network-first: use the network, fall back to the last saved copy when offline
 self.addEventListener("fetch", (event) => {
   const { request } = event;
+  const url = new URL(request.url);
 
-  // Skip non-GET and API requests (always go to network)
-  if (request.method !== "GET" || request.url.includes("/api/")) {
-    return;
-  }
+  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  // Sign-in requests always need the network; the session itself is saved so pages work offline
+  if (url.pathname.startsWith("/api/auth/") && url.pathname !== "/api/auth/session") return;
+
+  const cacheName = url.pathname.startsWith("/_next/static/") ? STATIC_CACHE : DATA_CACHE;
 
   event.respondWith(
     fetch(request)
       .then((response) => {
-        // Cache successful responses
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+        // Skip errors, and redirects such as a signed-out visit being sent to the landing page
+        if (response.ok && !response.redirected) {
+          const clone = response.clone();
+          event.waitUntil(caches.open(cacheName).then((cache) => cache.put(request, clone)));
+        }
         return response;
       })
-      .catch(() => caches.match(request))
+      .catch(async () => (await caches.match(request)) ?? Response.error())
   );
 });

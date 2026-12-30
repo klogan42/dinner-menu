@@ -6,6 +6,7 @@ import { Search, Star, Clock, Hourglass, Plus } from "lucide-react";
 import { RestaurantCard } from "@/components/restaurant-card";
 import { useRestaurants, useRestaurantVisits } from "@/lib/hooks";
 import { theme } from "@/lib/styles";
+import { dateKeyDaysAgo } from "@/lib/meals";
 
 type SortMode = "default" | "lastAte";
 
@@ -30,9 +31,7 @@ export default function RestaurantsPage() {
 
     // Filter to places not visited in 30+ days (or never visited)
     if (overdue) {
-      const cutoff = new Date();
-      cutoff.setDate(cutoff.getDate() - 30);
-      const cutoffStr = cutoff.toISOString().slice(0, 10);
+      const cutoffStr = dateKeyDaysAgo(30);
       list = list.filter((r) => {
         const lastVisit = visits[r.id]?.[0];
         return !lastVisit || lastVisit <= cutoffStr;
@@ -72,15 +71,15 @@ export default function RestaurantsPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search restaurants..."
-            className={`w-full pl-9 pr-4 py-2.5 ${theme.input} border text-sm`}
+            placeholder="Search restaurants..." aria-label="Search restaurants"
+            className={`w-full pl-9 pr-4 py-2.5 ${theme.input} border text-base sm:text-sm`}
           />
         </div>
       </div>
 
       <div className="flex items-center gap-2 mb-6 flex-wrap">
         <button
-          onClick={() => setSortMode(sortMode === "lastAte" ? "default" : "lastAte")}
+          onClick={() => setSortMode(sortMode === "lastAte" ? "default" : "lastAte")} aria-pressed={sortMode === "lastAte"}
           className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-display rounded-full border transition-colors ${
             sortMode === "lastAte"
               ? "bg-amber-500 text-white border-amber-500"
@@ -91,7 +90,7 @@ export default function RestaurantsPage() {
           Last Ate
         </button>
         <button
-          onClick={() => setFavoritesOnly(!favoritesOnly)}
+          onClick={() => setFavoritesOnly(!favoritesOnly)} aria-pressed={favoritesOnly}
           className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-display rounded-full border transition-colors ${
             favoritesOnly
               ? "bg-amber-500 text-white border-amber-500"
@@ -102,7 +101,7 @@ export default function RestaurantsPage() {
           Favorites Only
         </button>
         <button
-          onClick={() => setOverdue(!overdue)}
+          onClick={() => setOverdue(!overdue)} aria-pressed={overdue}
           className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-display rounded-full border transition-colors ${
             overdue
               ? "bg-amber-500 text-white border-amber-500"

@@ -3,8 +3,10 @@
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { UtensilsCrossed, Store } from "lucide-react";
+import { ImportRecipe } from "@/components/import-recipe";
 import { RecipeForm } from "@/components/recipe-form";
 import { RestaurantForm } from "@/components/restaurant-form";
+import type { ImportedRecipe } from "@/lib/recipe-import";
 import { theme } from "@/lib/styles";
 
 type Tab = "recipe" | "restaurant";
@@ -12,6 +14,9 @@ type Tab = "recipe" | "restaurant";
 function AddPageContent() {
   const searchParams = useSearchParams();
   const initial = searchParams.get("type") === "restaurant" ? "restaurant" : "recipe";
+  const [imported, setImported] = useState<ImportedRecipe>();
+  // Android's share menu puts the link in "text" for some apps
+  const sharedUrl = searchParams.get("url") || searchParams.get("text")?.match(/https?:\/\/\S+/)?.[0];
   const [tab, setTab] = useState<Tab>(initial);
 
   return (
@@ -47,7 +52,18 @@ function AddPageContent() {
         </div>
       </div>
 
-      {tab === "recipe" ? <RecipeForm /> : <RestaurantForm />}
+      {tab === "recipe" ? (
+        <>
+          {imported ? (
+            <p role="status" className={`${theme.muted} text-sm mb-4`}>Imported. Check it over, then save.</p>
+          ) : (
+            <ImportRecipe initialUrl={sharedUrl ?? ""} onImport={setImported} />
+          )}
+          <RecipeForm key={imported?.sourceUrl} initial={imported} />
+        </>
+      ) : (
+        <RestaurantForm />
+      )}
     </div>
   );
 }

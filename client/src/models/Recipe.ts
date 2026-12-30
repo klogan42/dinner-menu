@@ -16,6 +16,7 @@ export interface IRecipe extends Document {
   prepTimeMinutes: number;
   cookTimeMinutes: number;
   servings: number;
+  sourceUrl: string;
   isFavorite: boolean;
   isEatOut: boolean;
   isLeftovers: boolean;
@@ -42,6 +43,7 @@ const RecipeSchema = new Schema<IRecipe>(
     prepTimeMinutes: { type: Number, default: 0 },
     cookTimeMinutes: { type: Number, default: 0 },
     servings: { type: Number, default: 4 },
+    sourceUrl: { type: String, default: "" },
     isFavorite: { type: Boolean, default: false },
     isEatOut: { type: Boolean, default: false },
     isLeftovers: { type: Boolean, default: false },

@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clientPromise } from "@/lib/mongodb";
 import { requireUserId } from "@/lib/session";
+import { accountSchema } from "@/lib/validations";
 import { ObjectId } from "mongodb";
 import { connectDB } from "@/lib/mongodb";
 import { Recipe } from "@/models/Recipe";
 import { Restaurant } from "@/models/Restaurant";
 import { MealHistory } from "@/models/MealHistory";
+import { ShoppingList } from "@/models/ShoppingList";
+import { planMembers } from "@/lib/household";
+import { planIdFor } from "@/lib/session";
 
 // PATCH /api/account — update name
 export async function PATCH(req: NextRequest) {
@@ -13,15 +17,15 @@ export async function PATCH(req: NextRequest) {
   if (auth.error) return auth.error;
 
   try {
-    const { name } = await req.json();
-    if (!name || typeof name !== "string" || name.trim().length === 0) {
-      return NextResponse.json({ error: "Name required" }, { status: 400 });
+    const parsed = accountSchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     }
 
     const db = (await clientPromise).db();
     await db.collection("users").updateOne(
       { _id: new ObjectId(auth.userId) },
-      { $set: { name: name.trim() } }
+      { $set: { name: parsed.data.name } }
     );
 
     return NextResponse.json({ success: true });
@@ -31,7 +35,7 @@ export async function PATCH(req: NextRequest) {
   }
 }
 
-// DELETE /api/account — delete account and all data
+// DELETE /api/account — delete the account and its data; a plan others still share stays with them
 export async function DELETE() {
   const auth = await requireUserId();
   if (auth.error) return auth.error;
@@ -40,14 +44,25 @@ export async function DELETE() {
     await connectDB();
     const db = (await clientPromise).db();
 
-    // Delete all user data
+    const { userId } = auth;
+    const _id = new ObjectId(userId);
+
+    // The account's own plan, plus a joined one if its owner is gone and this is the last person on it
+    const plans = [...new Set([userId, (await planIdFor(userId)) ?? userId])];
+    const unused: string[] = [];
+    for (const planId of plans) {
+      const others = (await planMembers(planId)).filter((member) => !member._id.equals(_id));
+      if (others.length === 0) unused.push(planId);
+    }
+
     await Promise.all([
-      Recipe.deleteMany({ userId: auth.userId }),
-      Restaurant.deleteMany({ userId: auth.userId }),
-      MealHistory.deleteMany({ userId: auth.userId }),
-      db.collection("accounts").deleteMany({ userId: new ObjectId(auth.userId) }),
-      db.collection("sessions").deleteMany({ userId: new ObjectId(auth.userId) }),
-      db.collection("users").deleteOne({ _id: new ObjectId(auth.userId) }),
+      ...[Recipe, Restaurant, MealHistory, ShoppingList].map((model: { deleteMany: (f: object) => PromiseLike<unknown> }) =>
+        model.deleteMany({ userId: { $in: unused } })
+      ),
+      db.collection("householdInvites").deleteMany({ invitedBy: userId }),
+      ...["appTokens", "appCodes"].map((name) => db.collection(name).deleteMany({ userId })),
+      ...["accounts", "sessions"].map((name) => db.collection(name).deleteMany({ userId: _id })),
+      db.collection("users").deleteOne({ _id }),
     ]);
 
     return new NextResponse(null, { status: 204 });

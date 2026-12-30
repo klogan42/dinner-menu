@@ -6,6 +6,7 @@ export interface IMealHistory extends Document {
   recipeId: string;
   restaurantId?: string;
   leftoversOfId?: string;
+  locked?: boolean;
 }
 
 const MealHistorySchema = new Schema<IMealHistory>(
@@ -15,6 +16,7 @@ const MealHistorySchema = new Schema<IMealHistory>(
     recipeId: { type: String, required: true },
     restaurantId: { type: String, default: null },
     leftoversOfId: { type: String, default: null },
+    locked: { type: Boolean, default: false },
   },
   {
     toJSON: {

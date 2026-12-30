@@ -32,7 +32,11 @@ export default function RestaurantDetailPage({
 
   const handleDelete = async () => {
     if (confirm("Are you sure you want to delete this restaurant?")) {
-      await deleteRestaurant.mutateAsync(restaurant.id);
+      try {
+        await deleteRestaurant.mutateAsync(restaurant.id);
+      } catch {
+        return; // the error banner explains; stay on the page
+      }
       router.push("/restaurants");
     }
   };
@@ -49,7 +53,7 @@ export default function RestaurantDetailPage({
           <h1 className="text-2xl font-display text-amber-900 break-words min-w-0">
             {restaurant.name}
           </h1>
-          <button onClick={() => toggleFav.mutate(restaurant.id)} className="text-amber-400 hover:text-amber-500 shrink-0 p-2 -m-1 min-h-[44px] min-w-[44px] flex items-center justify-center">
+          <button onClick={() => toggleFav.mutate(restaurant.id)} aria-label="Favorite" aria-pressed={restaurant.isFavorite} className="text-amber-400 hover:text-amber-500 shrink-0 p-2 -m-1 min-h-[44px] min-w-[44px] flex items-center justify-center">
             <Star className="size-5 sm:size-6" fill={restaurant.isFavorite ? "currentColor" : "none"} />
           </button>
         </div>

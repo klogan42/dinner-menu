@@ -25,7 +25,7 @@ export function LeftoversPickerDropdown({ recentRecipes, onSelect, onClose }: Le
           <span className="text-sm font-display text-amber-800 flex items-center gap-1">
             <UtensilsCrossed className="size-3.5" /> What are you reheating?
           </span>
-          <button onClick={onClose} className="text-amber-400 hover:text-amber-600 p-2 -m-1">
+          <button onClick={onClose} aria-label="Close" className="text-amber-400 hover:text-amber-600 p-2 -m-1">
             <X className="size-4" />
           </button>
         </div>
