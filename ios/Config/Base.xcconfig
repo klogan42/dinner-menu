@@ -1,0 +1,13 @@
+// Settings shared by every target. To run on your own iPhone, create Config/Local.xcconfig (not
+// committed) containing:  DEVELOPMENT_TEAM = <your team id>
+MARKETING_VERSION = 1.0
+CURRENT_PROJECT_VERSION = 1
+SWIFT_VERSION = 5.0
+IPHONEOS_DEPLOYMENT_TARGET = 17.4
+TARGETED_DEVICE_FAMILY = 1
+GENERATE_INFOPLIST_FILE = YES
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_ENTITLEMENTS = Config/DinnerTable.entitlements
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+INFOPLIST_KEY_CFBundleDisplayName = Dinner Table
+#include? "Local.xcconfig"

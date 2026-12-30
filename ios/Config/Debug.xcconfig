@@ -1,0 +1,3 @@
+#include "Base.xcconfig"
+// The dev server on this Mac (npm run dev). $() keeps // from starting a comment.
+DT_BASE_URL = http:/$()/localhost:3000

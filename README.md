@@ -38,6 +38,10 @@ npm run build        # also type-checks
 
 GitHub Actions runs the same checks on every pull request and on `main`.
 
+## iPhone app
+
+A SwiftUI companion app lives in [`ios/`](ios/README.md).
+
 ## Features
 
 - Browse and search recipes, or import one from a web link
