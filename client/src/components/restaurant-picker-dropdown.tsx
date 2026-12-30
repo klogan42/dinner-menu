@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Store, X, Plus } from "lucide-react";
 import { Restaurant } from "@/lib/types";
 
@@ -12,6 +12,7 @@ interface RestaurantPickerDropdownProps {
 }
 
 export function RestaurantPickerDropdown({ restaurants, onSelect, onClose }: RestaurantPickerDropdownProps) {
+  const router = useRouter();
   const [search, setSearch] = useState("");
 
   const filtered = restaurants.filter((r) =>
@@ -25,7 +26,7 @@ export function RestaurantPickerDropdown({ restaurants, onSelect, onClose }: Res
           <span className="text-sm font-display text-amber-800 flex items-center gap-1">
             <Store className="size-3.5" /> Pick a restaurant
           </span>
-          <button onClick={onClose} className="text-amber-400 hover:text-amber-600 p-2 -m-1">
+          <button onClick={onClose} aria-label="Close" className="text-amber-400 hover:text-amber-600 p-2 -m-1">
             <X className="size-4" />
           </button>
         </div>
@@ -33,7 +34,7 @@ export function RestaurantPickerDropdown({ restaurants, onSelect, onClose }: Res
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search restaurants..."
+          placeholder="Search restaurants..." aria-label="Search restaurants"
           className="w-full font-display text-base sm:text-sm px-3 py-2.5 border border-amber-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400"
         />
       </div>
@@ -51,7 +52,7 @@ export function RestaurantPickerDropdown({ restaurants, onSelect, onClose }: Res
         <div className="px-3 py-2 text-sm font-display text-amber-600/50">No restaurants found</div>
       )}
       <button
-        onClick={() => { onClose(); window.location.href = "/add?type=restaurant"; }}
+        onClick={() => { onClose(); router.push("/add?type=restaurant"); }}
         className="w-full flex items-center gap-1.5 px-3 py-3 text-sm font-display text-amber-600 hover:bg-amber-100/50 min-h-[44px] transition-colors border-t border-amber-200/40"
       >
         <Plus className="size-4" /> Add a Spot

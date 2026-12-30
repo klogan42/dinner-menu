@@ -1,31 +1,58 @@
-// Simple in-memory rate limiter. Not distributed — works per serverless instance.
-// Good enough for a small app to stop basic brute force.
+import { createHash } from "crypto";
+import { clientPromise } from "./mongodb";
 
-const hits = new Map<string, { count: number; resetAt: number }>();
+// Counts live in MongoDB so the limit holds across serverless instances.
+type Entry = { _id: string; count: number; resetAt: Date };
 
-// Clean up expired entries every 5 minutes
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, val] of hits) {
-    if (val.resetAt < now) hits.delete(key);
-  }
-}, 5 * 60 * 1000);
+let indexReady: Promise<unknown> | undefined;
+
+async function getCollection() {
+  const collection = (await clientPromise).db().collection<Entry>("rateLimits");
+  // Expired entries are ignored below; this index only cleans them up.
+  indexReady ??= collection
+    .createIndex({ resetAt: 1 }, { expireAfterSeconds: 0 })
+    .catch(() => (indexReady = undefined));
+  await indexReady;
+  return collection;
+}
 
 /**
- * Returns true if the request should be blocked.
- * @param key - unique identifier (e.g. IP + route)
- * @param limit - max requests allowed in the window
+ * Counts an attempt and returns true if it should be blocked.
+ * @param key - unique identifier (e.g. route + IP); stored hashed
+ * @param limit - max attempts allowed in the window
  * @param windowMs - time window in milliseconds
  */
-export function isRateLimited(key: string, limit: number, windowMs: number): boolean {
-  const now = Date.now();
-  const entry = hits.get(key);
+export async function isRateLimited(key: string, limit: number, windowMs: number): Promise<boolean> {
+  const collection = await getCollection();
+  const _id = createHash("sha256").update(key).digest("hex");
+  const now = new Date();
+  const active = { $gt: ["$resetAt", now] };
 
-  if (!entry || entry.resetAt < now) {
-    hits.set(key, { count: 1, resetAt: now + windowMs });
-    return false;
+  const count = () =>
+    collection.findOneAndUpdate(
+      { _id },
+      [
+        {
+          $set: {
+            count: { $cond: [active, { $add: ["$count", 1] }, 1] },
+            resetAt: { $cond: [active, "$resetAt", new Date(now.getTime() + windowMs)] },
+          },
+        },
+      ],
+      { upsert: true, returnDocument: "after" }
+    );
+
+  let entry;
+  try {
+    entry = await count();
+  } catch (err) {
+    // Two first attempts can race to insert the same key; the loser retries.
+    if ((err as { code?: number }).code !== 11000) throw err;
+    entry = await count();
   }
+  return (entry?.count ?? 0) > limit;
+}
 
-  entry.count++;
-  return entry.count > limit;
+export function clientIp(headers: Headers) {
+  return headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
 }

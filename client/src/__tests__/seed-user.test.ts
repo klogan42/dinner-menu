@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { Db } from "mongodb";
 
 // Mock the DB
 const mockFindOne = vi.fn();
@@ -7,7 +8,7 @@ const mockCollection = vi.fn(() => ({
   findOne: mockFindOne,
   insertOne: mockInsertOne,
 }));
-const mockDb = { collection: mockCollection } as any;
+const mockDb = { collection: mockCollection } as unknown as Db;
 
 // Import after mocking
 import { seedNewUser } from "@/lib/seed-user";

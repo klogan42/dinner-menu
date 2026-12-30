@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { PlannerContent } from "@/components/planner-content";
+import { PlannerContent } from "@/components/planner/planner-content";
 import { LandingPage } from "@/components/landing-page";
 
 export default async function Page() {

@@ -4,11 +4,16 @@ import { useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { theme } from "@/lib/styles";
+import { deleteAccount, saveAccountName } from "@/lib/account";
+import { clearOfflineData } from "@/lib/offline";
+import { SAVE_ERROR, reportError } from "@/lib/notify";
 import { Coffee, Mail } from "lucide-react";
 
 export default function AccountPage() {
   const { data: session, update } = useSession();
-  const [name, setName] = useState(session?.user?.name ?? "");
+  // The session loads after the first render, so show it until the user types.
+  const [draft, setName] = useState<string | null>(null);
+  const name = draft ?? session?.user?.name ?? "";
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -16,22 +21,27 @@ export default function AccountPage() {
   const handleSaveName = async () => {
     setSaving(true);
     setSaved(false);
-    await fetch("/api/account", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name.trim() }),
-    });
-    await update();
+    if (await saveAccountName(name)) {
+      // Passing data makes this a POST, which runs the jwt "update" trigger.
+      await update({});
+      setSaved(true);
+    } else {
+      reportError(SAVE_ERROR);
+    }
     setSaving(false);
-    setSaved(true);
   };
 
   const handleDeleteAccount = async () => {
     if (!confirm("Are you sure? This will permanently delete your account and all your data. This cannot be undone.")) return;
     if (!confirm("Really delete everything? All recipes, meal history, and restaurants will be gone forever.")) return;
     setDeleting(true);
-    await fetch("/api/account", { method: "DELETE" });
-    signOut({ callbackUrl: "/" });
+    if (await deleteAccount()) {
+      await clearOfflineData();
+      signOut({ callbackUrl: "/" });
+    } else {
+      setDeleting(false);
+      reportError("Your account wasn't deleted. Please try again.");
+    }
   };
 
   return (
@@ -45,13 +55,15 @@ export default function AccountPage() {
         </div>
 
         <div className="mb-4">
-          <label className="text-sm font-display text-amber-700 block mb-1">Name</label>
+          <label htmlFor="name" className="text-sm font-display text-amber-700 block mb-1">Name</label>
           <div className="flex gap-2">
             <input
+              id="name"
               type="text"
+              maxLength={100}
               value={name}
               onChange={(e) => { setName(e.target.value); setSaved(false); }}
-              className={`flex-1 ${theme.input} border px-3 py-2 text-sm`}
+              className={`flex-1 ${theme.input} border px-3 py-2 text-base sm:text-sm`}
             />
             <Button
               onClick={handleSaveName}

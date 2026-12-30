@@ -46,7 +46,7 @@ export function RestaurantCard({ restaurant, visits }: RestaurantCardProps) {
             </CardTitle>
           </Link>
           <button
-            onClick={() => toggleFav.mutate(restaurant.id)}
+            onClick={() => toggleFav.mutate(restaurant.id)} aria-label="Favorite" aria-pressed={restaurant.isFavorite}
             className="text-amber-400 hover:text-amber-500 transition-colors shrink-0 p-2 -m-1 min-h-[44px] min-w-[44px] flex items-center justify-center"
           >
             <Star className="size-5" fill={restaurant.isFavorite ? "currentColor" : "none"} />

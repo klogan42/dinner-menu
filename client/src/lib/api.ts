@@ -1,4 +1,6 @@
-import { Recipe, Restaurant, MealHistoryEntry } from "./types";
+import { DeletedRecipe, DeletedRestaurant, Recipe, Restaurant, MealHistoryEntry } from "./types";
+import type { MealChange } from "./meals";
+import type { ShoppingAction, ShoppingState } from "./shopping";
 
 async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -32,12 +34,16 @@ export const api = {
     }),
 
   deleteRecipe: (id: string) =>
-    fetchJson<void>(`/api/recipes/${id}`, { method: "DELETE" }),
+    fetchJson<DeletedRecipe>(`/api/recipes/${id}`, { method: "DELETE" }),
+
+  restoreRecipe: (deleted: DeletedRecipe) =>
+    fetchJson<void>(`/api/recipes/${deleted.recipe.id}/restore`, {
+      method: "POST",
+      body: JSON.stringify(deleted),
+    }),
 
   toggleFavorite: (id: string) =>
     fetchJson<Recipe>(`/api/recipes/${id}/favorite`, { method: "PATCH" }),
-
-  getRandomRecipes: () => fetchJson<Recipe[]>("/api/recipes/random"),
 
   getRecipeHistory: (id: string) =>
     fetchJson<{ date: string; restaurantId: string | null }[]>(`/api/recipes/${id}/history`),
@@ -48,11 +54,13 @@ export const api = {
   getMealHistory: (year: number, month: number) =>
     fetchJson<Record<string, MealHistoryEntry>>(`/api/mealhistory?year=${year}&month=${month}`),
 
-  setMealHistory: (date: string, recipeId: string | null, restaurantId?: string | null, leftoversOfId?: string | null) =>
-    fetchJson<void>(`/api/mealhistory/${date}`, {
-      method: "PUT",
-      body: JSON.stringify({ recipeId, restaurantId, leftoversOfId }),
-    }),
+  setMeals: (changes: MealChange[]) =>
+    fetchJson<void>("/api/mealhistory", { method: "PUT", body: JSON.stringify({ changes }) }),
+
+  getShoppingState: () => fetchJson<ShoppingState>("/api/shopping-list"),
+
+  updateShoppingState: (action: ShoppingAction) =>
+    fetchJson<void>("/api/shopping-list", { method: "PATCH", body: JSON.stringify(action) }),
 
   // Restaurants
   getRestaurants: () => fetchJson<Restaurant[]>("/api/restaurants"),
@@ -72,7 +80,13 @@ export const api = {
     }),
 
   deleteRestaurant: (id: string) =>
-    fetchJson<void>(`/api/restaurants/${id}`, { method: "DELETE" }),
+    fetchJson<DeletedRestaurant>(`/api/restaurants/${id}`, { method: "DELETE" }),
+
+  restoreRestaurant: (deleted: DeletedRestaurant) =>
+    fetchJson<void>(`/api/restaurants/${deleted.restaurant.id}/restore`, {
+      method: "POST",
+      body: JSON.stringify(deleted),
+    }),
 
   toggleRestaurantFavorite: (id: string) =>
     fetchJson<Restaurant>(`/api/restaurants/${id}/favorite`, { method: "PATCH" }),

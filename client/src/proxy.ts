@@ -7,6 +7,8 @@ export default auth((req) => {
   const { pathname } = req.nextUrl;
   const isPublic =
     PUBLIC_PATHS.has(pathname) ||
+    // Checks an x-api-key header itself, so callers have no session
+    pathname === "/api/planner/current-week" ||
     pathname.startsWith("/api/auth");
 
   if (!req.auth && !isPublic) {

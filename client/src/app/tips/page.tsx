@@ -8,11 +8,15 @@ export default function TipsPage() {
           <div className="space-y-4">
             <div>
               <h3 className="text-base text-amber-900 mb-1">Randomize Your Week</h3>
-              <p>Hit the Randomize button on the planner to fill the week with random picks from your recipe library. You can also randomize individual days with the dice icon on each card.</p>
+              <p>Hit the Randomize button on the planner to fill the week from your recipe library. Favorites come up more often, and meals from the last two weeks are skipped when you have enough others. Use the dice icon to change a single day.</p>
+            </div>
+            <div>
+              <h3 className="text-base text-amber-900 mb-1">Lock a Day</h3>
+              <p>Tap the lock on a planned day to keep it. Randomize and Clear will skip it.</p>
             </div>
             <div>
               <h3 className="text-base text-amber-900 mb-1">Shopping List</h3>
-              <p>Once your week is planned, tap Shopping List to generate a combined grocery list from all the recipes. Copy it to your clipboard or print it.</p>
+              <p>Once your week is planned, tap Shopping List to see everything your recipes need, added up and grouped by aisle. Tick items off as you shop, add your own, or copy or print the list.</p>
             </div>
           </div>
         </div>

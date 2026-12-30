@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Recipe } from "@/lib/types";
 import { useToggleFavorite, useDeleteRecipe } from "@/lib/hooks";
 import { theme } from "@/lib/styles";
+import { toDateKey } from "@/lib/utils";
 
 function formatDate(dateStr: string) {
   return new Date(dateStr + "T00:00").toLocaleDateString("en-US", {
@@ -20,7 +21,7 @@ export function RecipeCard({ recipe, cookedDates }: { recipe: Recipe; cookedDate
   const toggleFav = useToggleFavorite();
   const deleteRecipe = useDeleteRecipe();
   const totalTime = recipe.prepTimeMinutes + recipe.cookTimeMinutes;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = toDateKey(new Date());
   const recentDates = cookedDates?.filter((d) => d <= today).slice(0, 5) ?? [];
 
   return (
@@ -34,14 +35,14 @@ export function RecipeCard({ recipe, cookedDates }: { recipe: Recipe; cookedDate
           </Link>
           <div className="flex items-center shrink-0">
             <button
-              onClick={() => toggleFav.mutate(recipe.id)}
+              onClick={() => toggleFav.mutate(recipe.id)} aria-label="Favorite" aria-pressed={recipe.isFavorite}
               className="text-amber-400 hover:text-amber-500 transition-colors p-2 -m-1 min-h-[44px] min-w-[44px] flex items-center justify-center"
             >
               <Star className="size-5" fill={recipe.isFavorite ? "currentColor" : "none"} />
             </button>
             {!recipe.isEatOut && !recipe.isLeftovers && (
             <button
-              onClick={() => { if (confirm(`Delete "${recipe.title}"?`)) deleteRecipe.mutate(recipe.id); }}
+              onClick={() => { if (confirm(`Delete "${recipe.title}"? This also removes it from your planner and meal history.`)) deleteRecipe.mutate(recipe.id); }} aria-label={`Delete ${recipe.title}`}
               className="text-amber-900 hover:text-red-500 transition-colors p-2 -m-1 min-h-[44px] min-w-[44px] flex items-center justify-center"
             >
               <Trash2 className="size-4" />

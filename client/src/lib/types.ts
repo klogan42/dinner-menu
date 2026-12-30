@@ -34,20 +34,18 @@ export interface MealHistoryEntry {
   recipeId: string | null;
   restaurantId?: string | null;
   leftoversOfId?: string | null;
+  /** Randomize and Clear leave locked days alone. */
+  locked?: boolean;
 }
 
-export interface WeekPlan {
-  [day: string]: string | null; // recipe ID or null
+/** What deleting returns, so it can be undone. */
+export interface DeletedRecipe {
+  recipe: Recipe;
+  meals: { date: string; locked: boolean }[];
+  leftoversDates: string[];
 }
 
-export const DAYS = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-] as const;
-
-export type DayOfWeek = (typeof DAYS)[number];
+export interface DeletedRestaurant {
+  restaurant: Restaurant;
+  visitDates: string[];
+}

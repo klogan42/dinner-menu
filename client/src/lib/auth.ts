@@ -1,4 +1,4 @@
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
 import { MongoDBAdapter } from "@auth/mongodb-adapter";
@@ -6,8 +6,13 @@ import { clientPromise } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import bcrypt from "bcryptjs";
 import { seedNewUser } from "@/lib/seed-user";
+import { clientIp, isRateLimited } from "@/lib/rate-limit";
 
-const TRIAL_DAYS = 30;
+const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
+
+class TooManyAttempts extends CredentialsSignin {
+  code = "too_many_attempts";
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: MongoDBAdapter(clientPromise),
@@ -22,13 +27,22 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      authorize: async (credentials) => {
-        const email = credentials?.email as string | undefined;
-        const password = credentials?.password as string | undefined;
+      authorize: async (credentials, request) => {
+        const { email: rawEmail, password } = credentials;
+        if (typeof rawEmail !== "string" || typeof password !== "string") return null;
+        const email = rawEmail.trim().toLowerCase();
         if (!email || !password) return null;
 
+        // Per account and address, so a stranger can't lock someone out from elsewhere
+        const ip = clientIp(request.headers);
+        const limited = await Promise.all([
+          isRateLimited(`signin:${ip}:${email}`, 10, SIGN_IN_WINDOW_MS),
+          isRateLimited(`signin:${ip}`, 50, SIGN_IN_WINDOW_MS),
+        ]);
+        if (limited.includes(true)) throw new TooManyAttempts();
+
         const db = (await clientPromise).db();
-        const user = await db.collection("users").findOne({ email: email.toLowerCase() });
+        const user = await db.collection("users").findOne({ email });
         if (!user?.password) return null;
 
         const valid = await bcrypt.compare(password, user.password as string);
@@ -43,49 +57,26 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-    async jwt({ token, user, account, trigger }) {
+    async jwt({ token, user, trigger }) {
+      // Sign-in
       if (user?.id) {
         token.id = user.id;
-
-        const db = (await clientPromise).db();
-        const dbUser = await db.collection("users").findOne({ _id: new ObjectId(user.id) });
-
-        // First-time sign-in (Google OAuth or credentials): set trial if missing
-        if (!dbUser?.trialEndsAt) {
-          const trialEndsAt = new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
-          await db.collection("users").updateOne(
-            { _id: new ObjectId(user.id) },
-            { $set: { trialEndsAt, subscriptionStatus: "trialing" } }
-          );
-          token.trialEndsAt = trialEndsAt.toISOString();
-          token.subscriptionStatus = "trialing";
-          await seedNewUser(db, user.id);
-        } else {
-          token.trialEndsAt = dbUser.trialEndsAt instanceof Date
-            ? dbUser.trialEndsAt.toISOString()
-            : String(dbUser.trialEndsAt);
-          token.subscriptionStatus = (dbUser.subscriptionStatus as string) ?? "trialing";
-        }
+        // Google accounts are created by the adapter, so add the built-in recipes here.
+        // Does nothing when they already exist.
+        await seedNewUser((await clientPromise).db(), user.id);
       }
 
       // Session refresh (client called update())
       if (trigger === "update" && token.id) {
         const db = (await clientPromise).db();
         const dbUser = await db.collection("users").findOne({ _id: new ObjectId(token.id as string) });
-        if (dbUser) {
-          token.subscriptionStatus = (dbUser.subscriptionStatus as string) ?? "trialing";
-          token.trialEndsAt = dbUser.trialEndsAt instanceof Date
-            ? dbUser.trialEndsAt.toISOString()
-            : String(dbUser.trialEndsAt ?? "");
-        }
+        if (dbUser?.name) token.name = dbUser.name as string;
       }
 
       return token;
     },
     session({ session, token }) {
       if (token?.id) session.user.id = token.id as string;
-      session.user.subscriptionStatus = token.subscriptionStatus as string;
-      session.user.trialEndsAt = token.trialEndsAt as string;
       return session;
     },
   },

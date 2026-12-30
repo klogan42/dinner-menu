@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { Restaurant } from "@/models/Restaurant";
+import { MealHistory } from "@/models/MealHistory";
 import { restaurantSchema } from "@/lib/validations";
 import { requireUserId, isValidId } from "@/lib/session";
 
@@ -53,7 +54,7 @@ export async function PUT(
   }
 }
 
-// DELETE /api/restaurants/[id]
+// DELETE /api/restaurants/[id] — returns what was removed, for restore/route.ts
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -66,7 +67,10 @@ export async function DELETE(
     if (!isValidId(id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const deleted = await Restaurant.findOneAndDelete({ _id: id, userId: auth.userId });
     if (!deleted) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    return new NextResponse(null, { status: 204 });
+    const visits = await MealHistory.find({ restaurantId: id, userId: auth.userId });
+    // Keep the "Eat Out" meal, just without a place
+    await MealHistory.updateMany({ restaurantId: id, userId: auth.userId }, { restaurantId: null });
+    return NextResponse.json({ restaurant: deleted, visitDates: visits.map((m) => m.date) });
   } catch (err) {
     console.error("DELETE /api/restaurants/[id] error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

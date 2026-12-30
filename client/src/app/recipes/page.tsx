@@ -7,9 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { RecipeCard } from "@/components/recipe-card";
 import { useRecipes, useRecipeCooked } from "@/lib/hooks";
 import { theme } from "@/lib/styles";
+import { dateKeyDaysAgo, tagsInUse } from "@/lib/meals";
 import { cn } from "@/lib/utils";
-
-const ALL_TAGS = ["quick", "crockpot", "grill", "pasta", "soup"];
 
 type SortMode = "default" | "lastCooked";
 
@@ -27,22 +26,25 @@ export default function RecipesPage() {
       prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
     );
 
+  const allTags = useMemo(() => tagsInUse(recipes ?? []), [recipes]);
+
   const sorted = useMemo(() => {
     if (!recipes) return [];
+
+    // Ignore a selected tag that no recipe has any more; it has no button to turn it off
+    const activeTags = selectedTags.filter((t) => allTags.includes(t));
 
     let list = recipes.filter((r) => {
       const matchesSearch = r.title.toLowerCase().includes(search.toLowerCase());
       const matchesTags =
-        selectedTags.length === 0 || selectedTags.some((t) => r.tags.includes(t));
+        activeTags.length === 0 || activeTags.some((t) => r.tags.includes(t));
       const matchesFavorites = !favoritesOnly || r.isFavorite;
       return matchesSearch && matchesTags && matchesFavorites;
     });
 
     // Filter to recipes not cooked in 30+ days (or never cooked)
     if (overdue) {
-      const cutoff = new Date();
-      cutoff.setDate(cutoff.getDate() - 30);
-      const cutoffStr = cutoff.toISOString().slice(0, 10);
+      const cutoffStr = dateKeyDaysAgo(30);
       list = list.filter((r) => {
         const lastCooked = cooked[r.id]?.[0];
         return !lastCooked || lastCooked <= cutoffStr;
@@ -62,7 +64,7 @@ export default function RecipesPage() {
     }
 
     return list;
-  }, [recipes, search, selectedTags, sortMode, favoritesOnly, overdue, cooked]);
+  }, [recipes, allTags, search, selectedTags, sortMode, favoritesOnly, overdue, cooked]);
 
   if (isLoading) return <div className={theme.empty}>Loading recipes...</div>;
 
@@ -82,15 +84,15 @@ export default function RecipesPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search recipes..."
-            className={`w-full pl-9 pr-4 py-2.5 ${theme.input} border text-sm`}
+            placeholder="Search recipes..." aria-label="Search recipes"
+            className={`w-full pl-9 pr-4 py-2.5 ${theme.input} border text-base sm:text-sm`}
           />
         </div>
       </div>
 
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         <button
-          onClick={() => setSortMode(sortMode === "lastCooked" ? "default" : "lastCooked")}
+          onClick={() => setSortMode(sortMode === "lastCooked" ? "default" : "lastCooked")} aria-pressed={sortMode === "lastCooked"}
           className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-display rounded-full border transition-colors ${
             sortMode === "lastCooked"
               ? "bg-amber-500 text-white border-amber-500"
@@ -101,7 +103,7 @@ export default function RecipesPage() {
           Last Cooked
         </button>
         <button
-          onClick={() => setFavoritesOnly(!favoritesOnly)}
+          onClick={() => setFavoritesOnly(!favoritesOnly)} aria-pressed={favoritesOnly}
           className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-display rounded-full border transition-colors ${
             favoritesOnly
               ? "bg-amber-500 text-white border-amber-500"
@@ -112,7 +114,7 @@ export default function RecipesPage() {
           Favorites Only
         </button>
         <button
-          onClick={() => setOverdue(!overdue)}
+          onClick={() => setOverdue(!overdue)} aria-pressed={overdue}
           className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-display rounded-full border transition-colors ${
             overdue
               ? "bg-amber-500 text-white border-amber-500"
@@ -125,8 +127,8 @@ export default function RecipesPage() {
       </div>
 
       <div className="flex flex-wrap gap-2 mb-6">
-        {ALL_TAGS.map((tag) => (
-          <button key={tag} onClick={() => toggleTag(tag)} className="min-h-[36px]">
+        {allTags.map((tag) => (
+          <button key={tag} onClick={() => toggleTag(tag)} aria-pressed={selectedTags.includes(tag)} className="min-h-[36px]">
             <Badge
               className={cn(
                 "cursor-pointer text-sm px-3 py-1.5",

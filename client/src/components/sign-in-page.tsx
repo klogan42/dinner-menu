@@ -4,6 +4,7 @@ import { signIn } from "next-auth/react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { UtensilsCrossed } from "lucide-react";
+import { clearOfflineData } from "@/lib/offline";
 
 export function SignInPage() {
   const router = useRouter();
@@ -36,16 +37,22 @@ export function SignInPage() {
     const result = await signIn("credentials", { email, password, redirect: false });
     setLoading(false);
 
-    if (result?.error) {
+    if (result?.code === "too_many_attempts") {
+      setError("Too many attempts. Try again in 15 minutes.");
+    } else if (result?.error) {
       setError(tab === "register" ? "Account created! Please sign in." : "Invalid email or password");
       if (tab === "register") setTab("signin");
     } else {
+      await clearOfflineData();
       router.push("/");
       router.refresh();
     }
   };
 
-  const handleGoogle = () => signIn("google", { callbackUrl: "/" });
+  const handleGoogle = async () => {
+    await clearOfflineData();
+    signIn("google", { callbackUrl: "/" });
+  };
 
   return (
     <div className="min-h-[calc(100vh-3.5rem)] flex items-center justify-center bg-amber-50/40 px-4">
@@ -100,7 +107,7 @@ export function SignInPage() {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Your name"
+              placeholder="Your name" aria-label="Your name"
               className="w-full px-4 py-3 border border-amber-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 font-display text-amber-900 placeholder:text-amber-400/60"
             />
           )}
@@ -108,7 +115,7 @@ export function SignInPage() {
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="Email"
+            placeholder="Email" aria-label="Email"
             required
             className="w-full px-4 py-3 border border-amber-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 font-display text-amber-900 placeholder:text-amber-400/60"
           />
@@ -116,12 +123,12 @@ export function SignInPage() {
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password"
+            placeholder="Password" aria-label="Password"
             required
             minLength={8}
             className="w-full px-4 py-3 border border-amber-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 font-display text-amber-900 placeholder:text-amber-400/60"
           />
-          {error && <p className="font-display text-red-500 text-sm text-center">{error}</p>}
+          {error && <p role="alert" className="font-display text-red-500 text-sm text-center">{error}</p>}
           <button
             type="submit"
             disabled={loading}

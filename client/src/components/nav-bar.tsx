@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UtensilsCrossed, CalendarDays, Store, LogOut, User } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { clearOfflineData } from "@/lib/offline";
 import { useSession, signOut } from "next-auth/react";
 
 const links = [
@@ -31,11 +32,6 @@ export function NavBar() {
     return () => document.removeEventListener("mousedown", handler);
   }, [showMenu]);
 
-  // Close menu on navigation
-  useEffect(() => {
-    setShowMenu(false);
-  }, [pathname]);
-
   return (
     <header className="bg-amber-50/80 backdrop-blur-md border-b border-amber-200/50 fixed top-0 z-50 w-full">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between h-14">
@@ -58,7 +54,7 @@ export function NavBar() {
               return (
                 <Link
                   key={href}
-                  href={href}
+                  href={href} aria-label={label} aria-current={active ? "page" : undefined}
                   className={cn(
                     "flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-sm font-display transition-all min-h-[44px]",
                     active
@@ -74,7 +70,7 @@ export function NavBar() {
 
             <div className="relative" ref={menuRef}>
               <button
-                onClick={() => setShowMenu(!showMenu)}
+                onClick={() => setShowMenu(!showMenu)} aria-label="Account menu" aria-expanded={showMenu}
                 className={cn(
                   "flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-sm font-display transition-all min-h-[44px]",
                   showMenu || pathname === "/account"
@@ -88,13 +84,13 @@ export function NavBar() {
               {showMenu && (
                 <div className="absolute right-0 mt-1 w-44 bg-white border border-amber-200 rounded-xl shadow-lg overflow-hidden z-50">
                   <Link
-                    href="/account"
+                    href="/account" onClick={() => setShowMenu(false)}
                     className="flex items-center gap-2 px-4 py-3 text-sm font-display text-amber-900 hover:bg-amber-50 transition-colors min-h-[44px]"
                   >
                     <User className="size-4" /> Account
                   </Link>
                   <button
-                    onClick={() => signOut({ callbackUrl: "/" })}
+                    onClick={async () => { await clearOfflineData(); signOut({ callbackUrl: "/" }); }}
                     className="w-full flex items-center gap-2 px-4 py-3 text-sm font-display text-amber-900 hover:bg-amber-50 transition-colors min-h-[44px] border-t border-amber-100"
                   >
                     <LogOut className="size-4" /> Sign out

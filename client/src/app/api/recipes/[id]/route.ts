@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { Recipe } from "@/models/Recipe";
+import { MealHistory } from "@/models/MealHistory";
 import { recipeSchema } from "@/lib/validations";
 import { requireUserId, isValidId } from "@/lib/session";
 
@@ -53,7 +54,7 @@ export async function PUT(
   }
 }
 
-// DELETE /api/recipes/[id]
+// DELETE /api/recipes/[id] — returns what was removed, for restore/route.ts
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -67,8 +68,20 @@ export async function DELETE(
     const recipe = await Recipe.findOne({ _id: id, userId: auth.userId });
     if (!recipe) return NextResponse.json({ error: "Not found" }, { status: 404 });
     if (recipe.isEatOut || recipe.isLeftovers) return NextResponse.json({ error: "This system recipe cannot be deleted" }, { status: 400 });
+    const [meals, leftovers] = await Promise.all([
+      MealHistory.find({ recipeId: id, userId: auth.userId }),
+      MealHistory.find({ leftoversOfId: id, userId: auth.userId }),
+    ]);
     await Recipe.findOneAndDelete({ _id: id, userId: auth.userId });
-    return new NextResponse(null, { status: 204 });
+    await Promise.all([
+      MealHistory.deleteMany({ recipeId: id, userId: auth.userId }),
+      MealHistory.updateMany({ leftoversOfId: id, userId: auth.userId }, { leftoversOfId: null }),
+    ]);
+    return NextResponse.json({
+      recipe,
+      meals: meals.map((m) => ({ date: m.date, locked: m.locked ?? false })),
+      leftoversDates: leftovers.map((m) => m.date),
+    });
   } catch (err) {
     console.error("DELETE /api/recipes/[id] error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

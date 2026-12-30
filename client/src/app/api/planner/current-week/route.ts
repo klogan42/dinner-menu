@@ -4,10 +4,12 @@ import { connectDB } from "@/lib/mongodb";
 import { Recipe } from "@/models/Recipe";
 import { MealHistory } from "@/models/MealHistory";
 import { toDateKey } from "@/lib/utils";
+import { dateKeyInTimeZone } from "@/lib/meals";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-// GET /api/planner/current-week — requires x-api-key header
+// GET /api/planner/current-week?userId=…&tz=America/Chicago — requires x-api-key header
+// Without tz, "today" is the server's date.
 export async function GET(req: NextRequest) {
   const apiKey = req.headers.get("x-api-key");
   const secret = process.env.API_SECRET_KEY;
@@ -23,10 +25,20 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "userId query parameter required" }, { status: 400 });
   }
 
+  let today = new Date();
+  const timeZone = req.nextUrl.searchParams.get("tz");
+  if (timeZone) {
+    try {
+      const [year, month, day] = dateKeyInTimeZone(timeZone).split("-").map(Number);
+      today = new Date(year, month - 1, day);
+    } catch {
+      return NextResponse.json({ error: "Unknown time zone" }, { status: 400 });
+    }
+  }
+
   try {
     await connectDB();
 
-    const today = new Date();
     const todayDow = today.getDay(); // 0 = Sunday
     const sunday = new Date(today);
     sunday.setDate(today.getDate() - todayDow);

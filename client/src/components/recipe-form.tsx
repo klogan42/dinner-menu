@@ -73,12 +73,16 @@ export function RecipeForm({ recipe }: RecipeFormProps) {
       isFavorite: recipe?.isFavorite ?? false,
     };
 
-    if (recipe) {
-      await updateRecipe.mutateAsync({ id: recipe.id, recipe: data });
-      router.push(`/recipes/${recipe.id}`);
-    } else {
-      await createRecipe.mutateAsync(data);
-      router.push("/");
+    try {
+      if (recipe) {
+        await updateRecipe.mutateAsync({ id: recipe.id, recipe: data });
+        router.push(`/recipes/${recipe.id}`);
+      } else {
+        await createRecipe.mutateAsync(data);
+        router.push("/");
+      }
+    } catch {
+      // The error banner explains; keep the form so nothing typed is lost.
     }
   };
 
@@ -134,7 +138,7 @@ export function RecipeForm({ recipe }: RecipeFormProps) {
               {tags.map((tag) => (
                 <Badge key={tag} className="bg-amber-100 text-amber-800 gap-1 px-2.5 py-1 text-sm">
                   {tag}
-                  <button type="button" onClick={() => setTags(tags.filter((t) => t !== tag))} className="p-0.5">
+                  <button type="button" onClick={() => setTags(tags.filter((t) => t !== tag))} aria-label={`Remove tag ${tag}`} className="p-0.5">
                     <X className="size-3.5" />
                   </button>
                 </Badge>
@@ -144,7 +148,7 @@ export function RecipeForm({ recipe }: RecipeFormProps) {
               value={tagInput}
               onChange={(e) => setTagInput(e.target.value)}
               onKeyDown={handleTagKeyDown}
-              placeholder="Type a tag and press Enter"
+              placeholder="Type a tag and press Enter" aria-label="Add a tag"
               className={theme.input}
             />
           </div>
@@ -162,21 +166,21 @@ export function RecipeForm({ recipe }: RecipeFormProps) {
               <div className="flex-1">
                 <Label className="sm:hidden font-display">Name</Label>
                 {i === 0 && <Label className="hidden sm:block font-display">Name</Label>}
-                <Input value={ing.name} onChange={(e) => updateIngredient(i, "name", e.target.value)} placeholder="Ingredient" className={theme.input} />
+                <Input value={ing.name} onChange={(e) => updateIngredient(i, "name", e.target.value)} placeholder="Ingredient" aria-label={`Ingredient ${i + 1} name`} className={theme.input} />
               </div>
               <div className="flex gap-2 items-end">
                 <div className="flex-1 sm:w-20 sm:flex-none">
                   <Label className="sm:hidden font-display">Amount</Label>
                   {i === 0 && <Label className="hidden sm:block font-display">Amt</Label>}
-                  <Input value={ing.amount} onChange={(e) => updateIngredient(i, "amount", e.target.value)} placeholder="1" className={theme.input} />
+                  <Input value={ing.amount} onChange={(e) => updateIngredient(i, "amount", e.target.value)} placeholder="1" aria-label={`Ingredient ${i + 1} amount`} className={theme.input} />
                 </div>
                 <div className="flex-1 sm:w-20 sm:flex-none">
                   <Label className="sm:hidden font-display">Unit</Label>
                   {i === 0 && <Label className="hidden sm:block font-display">Unit</Label>}
-                  <Input value={ing.unit} onChange={(e) => updateIngredient(i, "unit", e.target.value)} placeholder="cup" className={theme.input} />
+                  <Input value={ing.unit} onChange={(e) => updateIngredient(i, "unit", e.target.value)} placeholder="cup" aria-label={`Ingredient ${i + 1} unit`} className={theme.input} />
                 </div>
                 {ingredients.length > 1 && (
-                  <Button type="button" variant="ghost" size="icon" onClick={() => setIngredients(ingredients.filter((_, j) => j !== i))} className="text-stone-400 hover:text-red-500 shrink-0 min-h-[44px] min-w-[44px]">
+                  <Button type="button" variant="ghost" size="icon" onClick={() => setIngredients(ingredients.filter((_, j) => j !== i))} aria-label={`Remove ingredient ${i + 1}`} className="text-stone-400 hover:text-red-500 shrink-0 min-h-[44px] min-w-[44px]">
                     <Trash2 className="size-5" />
                   </Button>
                 )}
@@ -200,9 +204,9 @@ export function RecipeForm({ recipe }: RecipeFormProps) {
               <span className="text-base font-display text-amber-600 mt-2.5 w-6 text-right shrink-0">
                 {i + 1}.
               </span>
-              <Textarea value={step} onChange={(e) => updateStep(i, e.target.value)} placeholder="Describe this step..." rows={2} className={`flex-1 text-base ${theme.input}`} />
+              <Textarea value={step} onChange={(e) => updateStep(i, e.target.value)} placeholder="Describe this step..." aria-label={`Step ${i + 1}`} rows={2} className={`flex-1 text-base ${theme.input}`} />
               {steps.length > 1 && (
-                <Button type="button" variant="ghost" size="icon" onClick={() => setSteps(steps.filter((_, j) => j !== i))} className="text-stone-400 hover:text-red-500 shrink-0 mt-1 min-h-[44px] min-w-[44px]">
+                <Button type="button" variant="ghost" size="icon" onClick={() => setSteps(steps.filter((_, j) => j !== i))} aria-label={`Remove step ${i + 1}`} className="text-stone-400 hover:text-red-500 shrink-0 mt-1 min-h-[44px] min-w-[44px]">
                   <Trash2 className="size-5" />
                 </Button>
               )}

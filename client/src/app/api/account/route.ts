@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { clientPromise } from "@/lib/mongodb";
 import { requireUserId } from "@/lib/session";
+import { accountSchema } from "@/lib/validations";
 import { ObjectId } from "mongodb";
 import { connectDB } from "@/lib/mongodb";
 import { Recipe } from "@/models/Recipe";
 import { Restaurant } from "@/models/Restaurant";
 import { MealHistory } from "@/models/MealHistory";
+import { ShoppingList } from "@/models/ShoppingList";
 
 // PATCH /api/account — update name
 export async function PATCH(req: NextRequest) {
@@ -13,15 +15,15 @@ export async function PATCH(req: NextRequest) {
   if (auth.error) return auth.error;
 
   try {
-    const { name } = await req.json();
-    if (!name || typeof name !== "string" || name.trim().length === 0) {
-      return NextResponse.json({ error: "Name required" }, { status: 400 });
+    const parsed = accountSchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
     }
 
     const db = (await clientPromise).db();
     await db.collection("users").updateOne(
       { _id: new ObjectId(auth.userId) },
-      { $set: { name: name.trim() } }
+      { $set: { name: parsed.data.name } }
     );
 
     return NextResponse.json({ success: true });
@@ -45,6 +47,7 @@ export async function DELETE() {
       Recipe.deleteMany({ userId: auth.userId }),
       Restaurant.deleteMany({ userId: auth.userId }),
       MealHistory.deleteMany({ userId: auth.userId }),
+      ShoppingList.deleteMany({ userId: auth.userId }),
       db.collection("accounts").deleteMany({ userId: new ObjectId(auth.userId) }),
       db.collection("sessions").deleteMany({ userId: new ObjectId(auth.userId) }),
       db.collection("users").deleteOne({ _id: new ObjectId(auth.userId) }),

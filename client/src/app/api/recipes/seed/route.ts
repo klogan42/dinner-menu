@@ -20,9 +20,13 @@ export async function POST() {
   try {
     await connectDB();
 
-    // Only seed if user has 1 or fewer recipes (just the Eat Out recipe)
-    const count = await Recipe.countDocuments({ userId: auth.userId });
-    if (count > 1) {
+    // Only seed if the user has nothing beyond the built-in Eat Out and Leftovers
+    const count = await Recipe.countDocuments({
+      userId: auth.userId,
+      isEatOut: { $ne: true },
+      isLeftovers: { $ne: true },
+    });
+    if (count > 0) {
       return NextResponse.json({ error: "You already have recipes" }, { status: 400 });
     }
 

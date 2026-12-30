@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useQueryClient } from "@tanstack/react-query";
 import { theme } from "@/lib/styles";
+import { SAVE_ERROR, reportError } from "@/lib/notify";
 
 export function WelcomeCard() {
   const [seeding, setSeeding] = useState(false);
@@ -20,9 +21,11 @@ export function WelcomeCard() {
       if (res.ok) {
         setSeeded(true);
         qc.invalidateQueries({ queryKey: ["recipes"] });
+      } else {
+        reportError(SAVE_ERROR);
       }
     } catch {
-      // ignore
+      reportError(SAVE_ERROR);
     }
     setSeeding(false);
   };
