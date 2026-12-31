@@ -1,7 +1,7 @@
 import Foundation
 import Vision
 
-/// A recipe read from photos. The text is recognized on the phone, so the photos never leave it.
+/// A recipe read from photos. That happens on the phone, unless the person has agreed to send them to Claude.
 struct RecipeScan: Equatable {
     var title = ""
     var description = ""
@@ -10,6 +10,12 @@ struct RecipeScan: Equatable {
     var prepTimeMinutes: Int?
     var cookTimeMinutes: Int?
     var servings: Int?
+    /// Other ways the lines could be read, which can show what a misread word was.
+    var otherReadings: [String] = []
+    /// Whether an AI model read the photo itself, so it has already weighed up the name.
+    var isReadByModel = false
+    /// Why a model couldn't read the photos, if one was meant to.
+    var problem: String?
 
     var isEmpty: Bool { ingredients.isEmpty && steps.isEmpty }
     /// Ingredients such as "4 cup oil" or "1½ cup oil", where the amount was probably a smaller fraction like ¼ or ½.
@@ -17,17 +23,55 @@ struct RecipeScan: Equatable {
         ingredients.filter { $0.firstMatch(of: #/^(?:[2-9]|\d\s?[½⅓⅔¼¾⅛⅜⅝⅞]|\d\s\d\/\d)\s(?:cup|teaspoon|tablespoon)\b/#) != nil }
     }
 
+    /// Whether Apple's model can read photos on this iPhone, so they never need to be sent anywhere.
+    static var canUseAppleModel: Bool {
+        #if canImport(FoundationModels) && compiler(>=6.4)
+        if #available(iOS 27, macOS 27, *) { return PhotoModel.isAvailable }
+        #endif
+        return false
+    }
+
     /// Reads one recipe from its pages, in order. Each page is the data of an image file.
-    static func read(_ pages: [Data]) async throws -> RecipeScan {
+    /// - Parameter api: Where to send the photos for Claude to read if this iPhone doesn't have Apple's model.
+    ///   Leave it out unless the person has agreed to that.
+    static func read(_ pages: [Data], sendingTo api: API? = nil) async throws -> RecipeScan {
         try await Task.detached(priority: .userInitiated) {
-            try RecipeScan(pages: pages.map { page in
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                request.usesLanguageCorrection = true
-                try VNImageRequestHandler(data: page).perform([request])
-                return (request.results ?? []).compactMap(Line.init)
-            })
+            let pages = try pages.map(PhotoPage.init)
+            // Whatever goes wrong with a model, there's still this
+            var scan = RecipeScan(pages: pages.map { $0.text.compactMap(Line.init) })
+            if canUseAppleModel {
+                #if canImport(FoundationModels) && compiler(>=6.4)
+                if #available(iOS 27, macOS 27, *),
+                   let better = try? await PhotoModel.read(pages, draft: scan), !better.isEmpty { return better }
+                scan.problem = "Apple's on-device model couldn't read that photo."
+                #endif
+            } else if let api, !pages.isEmpty {
+                do {
+                    // Vercel takes 4.5 MB at most, and sending as text adds a third
+                    let limit = 3_000_000 / pages.count
+                    return RecipeScan(try await api.readRecipe(fromPhotos: pages.compactMap { $0.jpeg(limit: limit) }))
+                } catch let error as APIError {
+                    if case .signedOut = error { throw error }
+                    scan.problem = error.localizedDescription
+                } catch {
+                    scan.problem = "Couldn't reach Claude."
+                }
+            }
+            return scan
         }.value
+    }
+}
+
+private extension RecipeScan {
+    init(_ reading: API.PhotoReading) {
+        title = reading.title
+        description = reading.description
+        ingredients = reading.ingredients
+        steps = reading.steps
+        prepTimeMinutes = reading.prepTimeMinutes
+        cookTimeMinutes = reading.cookTimeMinutes
+        servings = reading.servings
+        isReadByModel = true
     }
 }
 
@@ -36,6 +80,8 @@ struct RecipeScan: Equatable {
 /// A line of printed text and where it is on the page, from 0 to 1 with the origin at the top left.
 struct Line {
     var text: String
+    /// Other ways the text could be read, best first.
+    var alternatives: [String] = []
     /// The middle of each end of the line, so a tilted photo can be followed across the page.
     var start: CGPoint
     var end: CGPoint
@@ -48,9 +94,11 @@ struct Line {
     var midY: Double { (start.y + end.y) / 2 }
 
     init?(_ observation: VNRecognizedTextObservation) {
-        guard let best = observation.topCandidates(1).first else { return nil }
+        let readings = observation.topCandidates(5).map { Self.tidy($0.string) }
+        guard let best = readings.first else { return nil }
         func middle(_ a: CGPoint, _ b: CGPoint) -> CGPoint { CGPoint(x: (a.x + b.x) / 2, y: 1 - (a.y + b.y) / 2) }
-        text = Self.tidy(best.string)
+        text = best
+        alternatives = Array(readings.dropFirst())
         start = middle(observation.topLeft, observation.bottomLeft)
         end = middle(observation.topRight, observation.bottomRight)
         height = observation.topLeft.y - observation.bottomLeft.y
@@ -206,6 +254,7 @@ extension RecipeScan {
             }
         }
         if isEmpty, top.count > 1 { readPlainList(top) } else { readTop(top) }
+        otherReadings = lines.flatMap(\.alternatives)
     }
 
     /// Removes and returns the lines that run straight into the first amount, leaving the title.

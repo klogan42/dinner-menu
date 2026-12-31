@@ -46,11 +46,12 @@ struct API {
     private struct Failure: Decodable { var error: String }
 
     @discardableResult
-    private func send(_ method: String, _ path: String, query: [String: String] = [:], body: (any Encodable)? = nil) async throws -> Data {
+    private func send(_ method: String, _ path: String, query: [String: String] = [:], body: (any Encodable)? = nil, timeout: TimeInterval? = nil) async throws -> Data {
         var url = baseURL.appending(path: path)
         if !query.isEmpty { url.append(queryItems: query.map { URLQueryItem(name: $0.key, value: $0.value) }) }
         var request = URLRequest(url: url)
         request.httpMethod = method
+        if let timeout { request.timeoutInterval = timeout }
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -134,6 +135,18 @@ struct API {
         if let html, !html.isEmpty { body["html"] = html }
         let data = try await send("POST", "api/recipes/import", body: body)
         return try JSONDecoder().decode(NewRecipe.self, from: data)
+    }
+
+    struct PhotoReading: Decodable {
+        var title, description: String
+        var ingredients, steps: [String]
+        var prepTimeMinutes, cookTimeMinutes, servings: Int?
+    }
+
+    /// Has the server read a recipe from photos with Claude, without saving it. Each page is a JPEG.
+    func readRecipe(fromPhotos pages: [Data]) async throws -> PhotoReading {
+        let body = ["pages": pages.map { $0.base64EncodedString() }]
+        return try JSONDecoder().decode(PhotoReading.self, from: await send("POST", "api/recipes/scan", body: body, timeout: 65))
     }
 
     /// Splits lines such as "2 cups rice" into amount, unit and name, the same way the website does.

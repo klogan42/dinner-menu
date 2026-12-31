@@ -31,7 +31,19 @@ opened on their next iPhone. These accounts can't use the website, so Settings l
 keychain (see `client/src/lib/app-tokens.ts`). The last plan and any unsent shopping changes live in the
 app group, so the widget and offline use work.
 
-`RecipeScan` reads photos with the Vision framework on the phone, so they're never uploaded, then sorts the
-lines into a recipe by layout and wording. For links, the server opens the page first. If a site turns it
+`RecipeScan` fills in the form from photos. `PhotoPage` turns them upright and finds the text with the Vision
+framework, and `RecipeScan` sorts the lines into a recipe by layout and wording. Handwriting needs more than that, so
+if it can, an AI model reads the photo itself:
+
+- On iOS 27 with Apple Intelligence, `PhotoModel` uses Apple's on-device model, and photos never leave the phone.
+  Test it on an iPhone, as it doesn't work in the simulator, which acts like an iPhone without it.
+- On other iPhones, the server has Claude read it (`/api/recipes/scan`), but only if the person agrees. The app
+  asks once, and Settings can change the answer.
+
+If the model fails, the first result is used. When no model has read the photo and a word in the name looks misread,
+`TitleSuggestion` offers a likelier one to tap. It asks Apple's on-device model (iOS 26 with Apple Intelligence), or
+compares the name to a list of cooking words on other iPhones.
+
+For links, the server opens the page first. If a site turns it
 away, `PageReader` opens the page on the phone and sends the server only the recipe data it holds. Safari's
 share sheet does the same with `Share/SharedPage.js`.

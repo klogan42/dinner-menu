@@ -82,6 +82,7 @@ A SwiftUI companion app lives in [`ios/`](ios/README.md).
 | PATCH, DELETE | `/api/account` | Rename or delete the account |
 | POST | `/api/auth/register` | Create an email and password account |
 | POST | `/api/recipes/import` | Read a recipe from a web page, or from its `html` if sent, without saving it |
+| POST | `/api/recipes/scan` | Read a recipe from photos with Claude, for the iOS app, without saving it |
 | POST | `/api/ingredients/parse` | Split lines like "2 cups rice" into amount, unit and name |
 | GET | `/api/household` | Who shares your plan |
 | POST | `/api/household/invite`, `/api/household/join` | Create or accept an invite |
@@ -94,6 +95,13 @@ A SwiftUI companion app lives in [`ios/`](ios/README.md).
 Endpoints take the browser session, or the iOS app's `Authorization: Bearer` token. The exceptions
 are `register`, `app/start`, `app/token`, and `current-week`, which needs an `x-api-key` header matching
 `API_SECRET_KEY`. Pass `tz` so "this week" follows your time zone rather than the server's.
+
+### Reading photos with Claude
+
+`/api/recipes/scan` needs `ANTHROPIC_API_KEY`, and answers 503 without it. It allows 20 scans a day for each
+person, 40 for each network address, and 500 a month in all; the numbers are at the top of its `route.ts`.
+Set a monthly spend limit in the Claude Console as well. Claude Opus 5.6 needs an organization with 30-day data
+retention, which the app's notice and the privacy page mention, so update both if you change the model.
 
 ### Shared plans
 

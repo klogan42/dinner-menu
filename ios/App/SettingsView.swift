@@ -5,6 +5,7 @@ struct SettingsView: View {
     @State private var isConfirming = false
     @State private var isConfirmingDelete = false
     @State private var isDeleting = false
+    @AppStorage(PhotoSharing.key) private var sendsPhotos: Bool?
 
     var body: some View {
         NavigationStack {
@@ -17,6 +18,13 @@ struct SettingsView: View {
                     }
                 } else {
                     websiteSection
+                }
+                if !RecipeScan.canUseAppleModel {
+                    Section {
+                        Toggle("Read Photos with Claude", isOn: Binding { sendsPhotos ?? false } set: { sendsPhotos = $0 })
+                    } footer: {
+                        Text(PhotoSharing.explanation)
+                    }
                 }
                 Section {
                     Button("Sign Out", role: .destructive) { isConfirming = true }
