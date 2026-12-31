@@ -12,6 +12,12 @@ export default function PrivacyPage() {
           history and shopping list. The key that opens your plan is saved in your own iCloud Keychain, if
           you have it turned on. You can delete everything from the app&rsquo;s Settings.
         </p>
+        <p className="mt-4">
+          The iPhone app can fill in a recipe from a photo. The photo is read on your iPhone unless you agree
+          to have it read by Claude, an AI made by Anthropic. If you agree, your photos are sent through
+          Dinner Table to Anthropic, which may keep them for up to 30 days. Dinner Table doesn&rsquo;t keep
+          them. You can change your mind in the app&rsquo;s Settings.
+        </p>
       </div>
     </div>
   );

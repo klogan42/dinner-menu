@@ -17,9 +17,18 @@ struct RecipeFormView: View {
     @State private var link = ""
     @FocusState private var isLinkFocused: Bool
     @State private var photos: [PhotosPickerItem] = []
+    @State private var isChoosingPhotos = false
+    /// Whether photos can be sent to Claude, or nil until the person has been asked. Settings can change it.
+    @AppStorage(PhotoSharing.key) private var sendsPhotos: Bool?
+    /// What to open once they've answered.
+    @State private var askingBefore: PhotoSource?
+    @State private var isAsking = false
     @State private var isTakingPhoto = false
     /// Set once the form has been filled in from a photo.
     @State private var scan: RecipeScan?
+    /// A likelier name, if a word in the scanned one was probably misread.
+    @State private var suggestedTitle: String?
+    @State private var isCheckingTitle = false
     @State private var recipe = API.NewRecipe(title: "")
     @State private var ingredients = ""
     @State private var steps = ""
@@ -28,6 +37,7 @@ struct RecipeFormView: View {
     /// False until the latest copy of the recipe being edited has arrived.
     @State private var isLoaded = false
 
+    private enum PhotoSource { case camera, library }
     private enum Work { case loading, reading, importing, saving }
 
     private var title: String { recipe.title.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -66,6 +76,14 @@ struct RecipeFormView: View {
             // Don't lose what's been typed to a stray swipe
             .interactiveDismissDisabled(hasContent || (work != nil && work != .loading))
             .onChange(of: photos) { Task { await readPickedPhotos() } }
+            .photosPicker(isPresented: $isChoosingPhotos, selection: $photos, maxSelectionCount: 5, selectionBehavior: .ordered, matching: .images)
+            .alert("Read photos with Claude?", isPresented: $isAsking) {
+                Button("Use Claude") { answer(true) }
+                Button("Keep Photos on iPhone") { answer(false) }
+                Button("Cancel", role: .cancel) { askingBefore = nil }
+            } message: {
+                Text(PhotoSharing.explanation + " You can change this in Settings.")
+            }
             #if os(iOS)
             .fullScreenCover(isPresented: $isTakingPhoto) {
                 PageCamera { pages in
@@ -89,15 +107,13 @@ struct RecipeFormView: View {
                 } else {
                     #if os(iOS)
                     if VNDocumentCameraViewController.isSupported {
-                        Button("Take a Photo", systemImage: "camera") { openCamera() }
+                        Button("Take a Photo", systemImage: "camera") { choose(.camera) }
                     }
                     #endif
-                    PhotosPicker(selection: $photos, maxSelectionCount: 5, selectionBehavior: .ordered, matching: .images) {
-                        Label("Choose Photos", systemImage: "photo")
-                    }
+                    Button("Choose Photos", systemImage: "photo") { choose(.library) }
                 }
             } footer: {
-                Text("Fill in the form from a cookbook, recipe card or screenshot, one recipe at a time. If it has several pages, add them in order.")
+                Text("Fill in the form from a cookbook, recipe card or screenshot, one recipe at a time. If it has several pages, add them in order.\(sendsToClaude ? " Photos are sent to Claude, an AI made by Anthropic, to be read." : "")")
             }
             .disabled(work != nil)
 
@@ -112,7 +128,15 @@ struct RecipeFormView: View {
 
         Section {
             TextField("Name", text: $recipe.title)
+            // Goes away once the name is changed
+            if let scan, let suggestion = suggestedTitle, recipe.title == scan.title {
+                Button("Did you mean \u{201C}\(suggestion)\u{201D}?", systemImage: "sparkles") { recipe.title = suggestion }
+            }
             TextField("Description", text: $recipe.description, axis: .vertical)
+        } footer: {
+            if let scan {
+                Text(isCheckingTitle && recipe.title == scan.title ? "Checking the name…" : "Check the name, as handwriting is easy to misread.")
+            }
         }
 
         Section {
@@ -168,6 +192,30 @@ struct RecipeFormView: View {
         }
     }
 
+    private var sendsToClaude: Bool { sendsPhotos == true && !RecipeScan.canUseAppleModel }
+
+    private func choose(_ source: PhotoSource) {
+        if sendsPhotos == nil && !RecipeScan.canUseAppleModel {
+            askingBefore = source
+            isAsking = true
+        } else {
+            open(source)
+        }
+    }
+
+    private func answer(_ agreed: Bool) {
+        sendsPhotos = agreed
+        if let askingBefore { open(askingBefore) }
+        askingBefore = nil
+    }
+
+    private func open(_ source: PhotoSource) {
+        switch source {
+        case .camera: openCamera()
+        case .library: isChoosingPhotos = true
+        }
+    }
+
     private func openCamera() {
         errorMessage = nil
         if [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video)) {
@@ -192,11 +240,25 @@ struct RecipeFormView: View {
 
     private func read(_ pages: () async throws -> [Data]) async {
         await run(.reading) {
-            guard let found = try? await RecipeScan.read(pages()), !found.isEmpty else {
+            TitleSuggestion.prepare()
+            let found: RecipeScan
+            do {
+                found = try await RecipeScan.read(pages(), sendingTo: sendsToClaude ? API.signedIn() : nil)
+            } catch let error as APIError {
+                throw error
+            } catch {
+                found = RecipeScan() // not a photo that can be opened
+            }
+            guard !found.isEmpty else {
                 errorMessage = "Couldn't find a recipe in that photo. Try again in good light with the whole recipe in view."
                 return
             }
+            if let problem = found.problem {
+                errorMessage = "\(problem) A simpler scanner read it instead, so check it closely."
+            }
             scan = found
+            suggestedTitle = nil
+            isCheckingTitle = true
             // Left out of `recipe` so saving splits the amounts from the names
             ingredients = found.ingredients.joined(separator: "\n")
             steps = found.steps.joined(separator: "\n")
@@ -204,6 +266,14 @@ struct RecipeFormView: View {
                 title: found.title, description: found.description,
                 prepTimeMinutes: found.prepTimeMinutes ?? 0, cookTimeMinutes: found.cookTimeMinutes ?? 0, servings: found.servings ?? 4
             )
+            // The form can be used while this is worked out
+            Task {
+                let suggestion = await TitleSuggestion.suggest(for: found)
+                // Another photo or a link may have filled in the form since
+                guard scan == found else { return }
+                suggestedTitle = suggestion
+                isCheckingTitle = false
+            }
         }
     }
 
