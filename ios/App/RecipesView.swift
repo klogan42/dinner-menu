@@ -46,7 +46,7 @@ struct RecipesView: View {
             }
             .task { await model.loadRecipes() }
             .refreshable { await model.loadRecipes() }
-            .sheet(isPresented: $isAdding) { AddRecipeView() }
+            .sheet(isPresented: $isAdding) { RecipeFormView() }
         }
     }
 }

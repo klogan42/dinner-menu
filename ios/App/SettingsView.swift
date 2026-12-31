@@ -11,7 +11,7 @@ struct SettingsView: View {
                     Link("Open the Website", destination: AppConfig.baseURL)
                     Link("Account and Household", destination: AppConfig.baseURL.appending(path: "account"))
                 } footer: {
-                    Text("Edit recipes, plan further ahead, invite your household, or delete your account on the website.")
+                    Text("Plan further ahead, invite your household, or delete your account on the website.")
                 }
                 Section {
                     Button("Sign Out", role: .destructive) { isConfirming = true }
