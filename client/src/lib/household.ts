@@ -86,13 +86,17 @@ export async function joinHousehold(userId: string, token: string): Promise<Join
   return "joined";
 }
 
-/** Removes someone who joined a plan. They can remove themselves; the owner can remove anyone. */
+/**
+ * Removes someone who joined a plan. They can remove themselves; the owner can remove anyone.
+ * The plan's invite link stops working too, or they could use it to come straight back.
+ */
 export async function removeMember(actorId: string, memberId: string): Promise<boolean> {
   if (!isValidId(memberId)) return false;
-  const { users } = await collections();
+  const { users, invites } = await collections();
   const member = await users.findOne(byId(memberId));
   if (!member?.planId || member.planId === memberId) return false;
   if (actorId !== memberId && actorId !== member.planId) return false;
+  await invites.deleteMany({ planId: member.planId });
   await users.updateOne(byId(memberId), { $unset: { planId: "" } });
   return true;
 }

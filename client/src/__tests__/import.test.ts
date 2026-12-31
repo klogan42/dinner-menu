@@ -69,6 +69,25 @@ describe("extractRecipe", () => {
   it("returns null when there's no recipe", () => {
     expect(extractRecipe(page({ "@type": "Article" }), "https://example.com")).toBeNull();
   });
+
+  it("skips other scripts, whatever the case of the tags", () => {
+    const html = `<script>let a = 1 < 2;</script><SCRIPT id="x" TYPE='application/ld+json'>{"@type":"Recipe","name":"Soup"}</SCRIPT>`;
+    expect(extractRecipe(html, "https://example.com")?.title).toBe("Soup");
+  });
+
+  // Each of these once took from seconds to minutes at this size
+  const size = 200_000;
+  const nested = `${'{"itemListElement":['.repeat(2000)}${'"a",'.repeat(size / 4)}"a"${"]}".repeat(2000)}`;
+  it.each([
+    ["script tags that never end", "<script".repeat(size / 7)],
+    ["scripts that are never closed", '<script type="application/ld+json">'.repeat(size / 35)],
+    ["a name full of <", page({ "@type": "Recipe", name: "<".repeat(size) })],
+    ["steps nested thousands deep", `<script type="application/ld+json">{"@type":"Recipe","name":"x","recipeInstructions":${nested}}</script>`],
+  ])("isn't slowed down by %s", (_, html) => {
+    const start = performance.now();
+    extractRecipe(html, "https://example.com");
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
 });
 
 it("recipes can't link to anything but a web page", () => {

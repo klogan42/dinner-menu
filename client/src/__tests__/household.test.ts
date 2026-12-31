@@ -94,6 +94,25 @@ describe("household", () => {
     expect(await joinHousehold(cat, late)).toBe("invalid");
   });
 
+  it("cancels the invite link when someone is removed or leaves", async () => {
+    for (const actor of [ann, bob]) {
+      const link = await createInvite(ann, ann);
+      expect(await joinHousehold(bob, link)).toBe("joined");
+      expect(await joinHousehold(cat, link)).toBe("joined"); // several people can use one link
+      expect(await removeMember(actor, bob)).toBe(true);
+      expect(await joinHousehold(bob, link)).toBe("invalid");
+      expect(await names(ann)).toEqual(["Ann", "Cat"]);
+      await removeMember(cat, cat);
+    }
+  });
+
+  it("keeps the invite link when a removal is refused", async () => {
+    const link = await createInvite(ann, ann);
+    await joinHousehold(bob, link);
+    expect(await removeMember(cat, bob)).toBe(false);
+    expect(await joinHousehold(cat, link)).toBe("joined");
+  });
+
   it("won't let an owner abandon the people sharing their plan", async () => {
     await joinHousehold(bob, await createInvite(ann, ann));
     expect(await joinHousehold(ann, await createInvite(cat, cat))).toBe("has-members");
