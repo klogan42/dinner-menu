@@ -1,6 +1,11 @@
+import AVFoundation
+import PhotosUI
 import SwiftUI
+#if os(iOS)
+import VisionKit
+#endif
 
-/// Adds a recipe by hand or from a web page, or edits a saved one.
+/// Adds a recipe by hand, from a photo or from a web page, or edits a saved one.
 struct RecipeFormView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -10,6 +15,11 @@ struct RecipeFormView: View {
     var onSave: (Recipe) -> Void = { _ in }
 
     @State private var link = ""
+    @FocusState private var isLinkFocused: Bool
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var isTakingPhoto = false
+    /// Set once the form has been filled in from a photo.
+    @State private var scan: RecipeScan?
     @State private var recipe = API.NewRecipe(title: "")
     @State private var ingredients = ""
     @State private var steps = ""
@@ -18,7 +28,7 @@ struct RecipeFormView: View {
     /// False until the latest copy of the recipe being edited has arrived.
     @State private var isLoaded = false
 
-    private enum Work { case loading, importing, saving }
+    private enum Work { case loading, reading, importing, saving }
 
     private var title: String { recipe.title.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isReady: Bool { editing == nil || isLoaded }
@@ -54,12 +64,43 @@ struct RecipeFormView: View {
                 }
             }
             // Don't lose what's been typed to a stray swipe
-            .interactiveDismissDisabled(hasContent || work == .importing || work == .saving)
+            .interactiveDismissDisabled(hasContent || (work != nil && work != .loading))
+            .onChange(of: photos) { Task { await readPickedPhotos() } }
+            #if os(iOS)
+            .fullScreenCover(isPresented: $isTakingPhoto) {
+                PageCamera { pages in
+                    isTakingPhoto = false
+                    if !pages.isEmpty { Task { await read { pages } } }
+                }
+                .ignoresSafeArea()
+            }
+            #endif
         }
     }
 
     @ViewBuilder private var fields: some View {
         if editing == nil {
+            Section {
+                if work == .reading {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text("Reading the recipe…").foregroundStyle(.secondary)
+                    }
+                } else {
+                    #if os(iOS)
+                    if VNDocumentCameraViewController.isSupported {
+                        Button("Take a Photo", systemImage: "camera") { openCamera() }
+                    }
+                    #endif
+                    PhotosPicker(selection: $photos, maxSelectionCount: 5, selectionBehavior: .ordered, matching: .images) {
+                        Label("Choose Photos", systemImage: "photo")
+                    }
+                }
+            } footer: {
+                Text("Fill in the form from a cookbook, recipe card or screenshot, one recipe at a time. If it has several pages, add them in order.")
+            }
+            .disabled(work != nil)
+
             Section {
                 linkField
                 Button(work == .importing ? "Importing…" : "Import from Link") { Task { await importRecipe() } }
@@ -74,8 +115,15 @@ struct RecipeFormView: View {
             TextField("Description", text: $recipe.description, axis: .vertical)
         }
 
-        Section("Ingredients") {
+        Section {
             LinesEditor(placeholder: "One per line, like 2 cups rice", text: $ingredients)
+        } header: {
+            Text("Ingredients")
+        } footer: {
+            if let scan {
+                let doubtful = scan.doubtful.map { "\u{201C}\($0)\u{201D}" }.formatted(.list(type: .and))
+                Text("Check the amounts, as small fractions like ¼ are easy to misread.\(doubtful.isEmpty ? "" : " Look closely at \(doubtful).")")
+            }
         }
         Section("Steps") {
             LinesEditor(placeholder: "One per line", text: $steps)
@@ -90,6 +138,7 @@ struct RecipeFormView: View {
 
     private var linkField: some View {
         TextField("https://…", text: $link)
+            .focused($isLinkFocused)
             .autocorrectionDisabled()
             #if os(iOS)
             .textInputAutocapitalization(.never)
@@ -105,8 +154,56 @@ struct RecipeFormView: View {
 
     private func importRecipe() async {
         guard let webURL else { return }
+        isLinkFocused = false // the keyboard would cover the result
         await run(.importing) {
-            fill(from: try await API.signedIn().readRecipe(from: webURL))
+            let api = try API.signedIn()
+            do {
+                fill(from: try await api.readRecipe(from: webURL))
+            } catch let error as APIError where error.isUnreadablePage {
+                // Some sites turn away the server but open on a phone
+                guard let html = await PageReader().recipeData(at: webURL) else { throw error }
+                fill(from: try await api.readRecipe(from: webURL, html: html))
+            }
+            scan = nil
+        }
+    }
+
+    private func openCamera() {
+        errorMessage = nil
+        if [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video)) {
+            errorMessage = "Camera access is off. Turn it on for Dinner Table in the Settings app, or choose a photo instead."
+        } else {
+            isTakingPhoto = true
+        }
+    }
+
+    private func readPickedPhotos() async {
+        guard !photos.isEmpty else { return }
+        let picked = photos
+        photos = [] // so the same photo can be chosen again
+        await read {
+            var pages: [Data] = []
+            for photo in picked {
+                if let page = try await photo.loadTransferable(type: Data.self) { pages.append(page) }
+            }
+            return pages
+        }
+    }
+
+    private func read(_ pages: () async throws -> [Data]) async {
+        await run(.reading) {
+            guard let found = try? await RecipeScan.read(pages()), !found.isEmpty else {
+                errorMessage = "Couldn't find a recipe in that photo. Try again in good light with the whole recipe in view."
+                return
+            }
+            scan = found
+            // Left out of `recipe` so saving splits the amounts from the names
+            ingredients = found.ingredients.joined(separator: "\n")
+            steps = found.steps.joined(separator: "\n")
+            recipe = API.NewRecipe(
+                title: found.title, description: found.description,
+                prepTimeMinutes: found.prepTimeMinutes ?? 0, cookTimeMinutes: found.cookTimeMinutes ?? 0, servings: found.servings ?? 4
+            )
         }
     }
 
@@ -216,3 +313,31 @@ private struct LinesEditor: View {
             }
     }
 }
+
+#if os(iOS)
+/// The system's document camera. It finds the edges of the page and flattens it, which makes the text easier to read.
+private struct PageCamera: UIViewControllerRepresentable {
+    /// Called with the pages, or none if the person cancelled.
+    let onFinish: ([Data]) -> Void
+
+    func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
+        let camera = VNDocumentCameraViewController()
+        camera.delegate = context.coordinator
+        return camera
+    }
+
+    func updateUIViewController(_ camera: VNDocumentCameraViewController, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
+
+    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
+        let onFinish: ([Data]) -> Void
+        init(onFinish: @escaping ([Data]) -> Void) { self.onFinish = onFinish }
+
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+            onFinish((0..<scan.pageCount).compactMap { scan.imageOfPage(at: $0).jpegData(compressionQuality: 0.9) })
+        }
+        func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) { onFinish([]) }
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) { onFinish([]) }
+    }
+}
+#endif

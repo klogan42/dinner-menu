@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 final class ShareViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
-        let host = UIHostingController(rootView: ShareView(loadURL: { [weak self] in await self?.sharedURL() }) { [weak self] in
+        let host = UIHostingController(rootView: ShareView(loadPage: { [weak self] in await self?.sharedPage() }) { [weak self] in
             self?.extensionContext?.completeRequest(returningItems: nil)
         })
         addChild(host)
@@ -16,13 +16,27 @@ final class ShareViewController: UIViewController {
         host.didMove(toParent: self)
     }
 
-    private func sharedURL() async -> URL? {
+    private func sharedPage() async -> SharedPage? {
         let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
-        for provider in items.flatMap({ $0.attachments ?? [] }) where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-            if let url = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL { return url }
+        let providers = items.flatMap { $0.attachments ?? [] }
+        // Safari sends what SharedPage.js found; other apps send only the address
+        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.propertyList.identifier) {
+            let item = try? await provider.loadItem(forTypeIdentifier: UTType.propertyList.identifier) as? [String: Any]
+            if let page = item?[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any],
+               let url = (page["url"] as? String).flatMap(URL.init(string:)) {
+                return SharedPage(url: url, html: page["html"] as? String)
+            }
+        }
+        for provider in providers where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
+            if let url = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL { return SharedPage(url: url) }
         }
         return nil
     }
+}
+
+private struct SharedPage {
+    var url: URL
+    var html: String?
 }
 
 private struct ShareView: View {
@@ -32,7 +46,7 @@ private struct ShareView: View {
         case failed(String)
     }
 
-    let loadURL: () async -> URL?
+    let loadPage: () async -> SharedPage?
     let onDone: () -> Void
     @State private var status = Status.working
 
@@ -57,13 +71,13 @@ private struct ShareView: View {
     }
 
     private func save() async {
-        guard let url = await loadURL() else {
+        guard let page = await loadPage() else {
             status = .failed("There's no web page here to save.")
             return
         }
         do {
             let api = try API.signedIn()
-            status = .saved(try await api.createRecipe(api.readRecipe(from: url)).title)
+            status = .saved(try await api.createRecipe(api.readRecipe(from: page.url, html: page.html)).title)
         } catch APIError.signedOut {
             status = .failed("Open the Dinner Table app to get started first.")
         } catch let error as APIError {
