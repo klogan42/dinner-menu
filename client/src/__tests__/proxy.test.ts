@@ -4,7 +4,7 @@ import { NextRequest } from "next/server";
 // Run the proxy's own handler, with no signed-in user.
 vi.mock("@/lib/auth", () => ({ auth: (handler: unknown) => handler }));
 
-import proxy from "@/proxy";
+import proxy, { config } from "@/proxy";
 
 const run = (path: string) =>
   (proxy as unknown as (req: NextRequest) => Response | undefined)(
@@ -24,5 +24,11 @@ describe("proxy without a session", () => {
     expect(run("/app/connect?challenge=abc")?.headers.get("location")).toBe(
       "http://localhost/signin?next=%2Fapp%2Fconnect%3Fchallenge%3Dabc"
     );
+  });
+
+  it("leaves icons alone but still covers pages", () => {
+    const covers = (path: string) => new RegExp(`^${config.matcher[0]}$`).test(path);
+    expect(["/icon.svg", "/apple-icon", "/icons/icon-192.png"].filter(covers)).toEqual([]);
+    expect(["/recipes", "/shopping", "/account"].every(covers)).toBe(true);
   });
 });
