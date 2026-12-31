@@ -4,6 +4,14 @@ struct Ingredient: Codable, Hashable {
     var name: String
     var amount: String
     var unit: String
+
+    /// As one line of text, like "2 cups rice".
+    var line: String {
+        [amount, unit, name]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
 }
 
 struct Recipe: Codable, Hashable, Identifiable {
@@ -19,6 +27,7 @@ struct Recipe: Codable, Hashable, Identifiable {
     var isEatOut: Bool?
     var isLeftovers: Bool?
     var sourceUrl: String?
+    var tags: [String]?
 
     var totalMinutes: Int { prepTimeMinutes + cookTimeMinutes }
     /// False for the built-in "Eat Out" and "Leftovers" entries.

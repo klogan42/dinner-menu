@@ -92,7 +92,7 @@ struct API {
         try await send("PATCH", "api/shopping-list", body: action)
     }
 
-    // MARK: Adding recipes
+    // MARK: Recipes
 
     struct NewRecipe: Codable {
         var title: String
@@ -103,6 +103,18 @@ struct API {
         var cookTimeMinutes = 0
         var servings = 4
         var sourceUrl = ""
+        // Not shown in the app. The server clears whatever an update leaves out, so these are sent back as they were.
+        var tags: [String]?
+        var isFavorite: Bool?
+    }
+
+    func recipe(_ id: String) async throws -> Recipe {
+        try JSONDecoder().decode(Recipe.self, from: await send("GET", "api/recipes/\(id)"))
+    }
+
+    /// Replaces everything in a saved recipe.
+    func updateRecipe(_ id: String, to recipe: NewRecipe) async throws -> Recipe {
+        try JSONDecoder().decode(Recipe.self, from: await send("PUT", "api/recipes/\(id)", body: recipe))
     }
 
     @discardableResult
@@ -131,6 +143,16 @@ struct API {
 
     func signOut() async throws {
         try await send("DELETE", "api/app/token")
+    }
+}
+
+extension API.NewRecipe {
+    init(_ recipe: Recipe) {
+        self.init(
+            title: recipe.title, description: recipe.description, ingredients: recipe.ingredients, steps: recipe.steps,
+            prepTimeMinutes: recipe.prepTimeMinutes, cookTimeMinutes: recipe.cookTimeMinutes, servings: recipe.servings,
+            sourceUrl: recipe.sourceUrl ?? "", tags: recipe.tags, isFavorite: recipe.isFavorite
+        )
     }
 }
 

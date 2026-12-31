@@ -71,7 +71,16 @@ final class AppModel {
         return saved
     }
 
-    /// Saves a recipe with only a name and plans it. The details can be filled in later on the website.
+    /// Saves changes to a recipe. Throws so the form can stay open and say what went wrong.
+    func updateRecipe(_ id: String, to recipe: API.NewRecipe) async throws -> Recipe {
+        let saved = try await API.signedIn().updateRecipe(id, to: recipe)
+        recipes = Self.sorted(recipes.filter { $0.id != id } + [saved])
+        // The plan and shopping list hold copies of the recipe
+        Task { await refresh() }
+        return saved
+    }
+
+    /// Saves a recipe with only a name and plans it. The details can be filled in later.
     func addMeal(named title: String, on date: String) async {
         do {
             await setMeal(try await addRecipe(API.NewRecipe(title: title)), on: date)

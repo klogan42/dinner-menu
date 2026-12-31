@@ -1,7 +1,10 @@
 import SwiftUI
 
 struct RecipeView: View {
-    let recipe: Recipe
+    @State private var recipe: Recipe
+    @State private var isEditing = false
+
+    init(recipe: Recipe) { _recipe = State(initialValue: recipe) }
 
     var body: some View {
         List {
@@ -41,6 +44,12 @@ struct RecipeView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background.ignoresSafeArea())
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { Button("Edit") { isEditing = true } }
+        }
+        .sheet(isPresented: $isEditing) {
+            RecipeFormView(editing: recipe) { recipe = $0 }
+        }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         // Keep the screen on while cooking
