@@ -92,25 +92,33 @@ struct API {
         try await send("PATCH", "api/shopping-list", body: action)
     }
 
-    // MARK: Saving from Safari
+    // MARK: Adding recipes
 
     struct NewRecipe: Codable {
         var title: String
-        var description: String
-        var ingredients: [Ingredient]
-        var steps: [String]
-        var prepTimeMinutes: Int
-        var cookTimeMinutes: Int
-        var servings: Int
-        var sourceUrl: String
+        var description = ""
+        var ingredients: [Ingredient] = []
+        var steps: [String] = []
+        var prepTimeMinutes = 0
+        var cookTimeMinutes = 0
+        var servings = 4
+        var sourceUrl = ""
     }
 
-    /// Reads a recipe from a web page and saves it. Returns its title.
-    func importRecipe(from url: URL) async throws -> String {
+    @discardableResult
+    func createRecipe(_ recipe: NewRecipe) async throws -> Recipe {
+        try JSONDecoder().decode(Recipe.self, from: await send("POST", "api/recipes", body: recipe))
+    }
+
+    /// Reads a recipe from a web page, without saving it.
+    func readRecipe(from url: URL) async throws -> NewRecipe {
         let data = try await send("POST", "api/recipes/import", body: ["url": url.absoluteString])
-        let recipe = try JSONDecoder().decode(NewRecipe.self, from: data)
-        try await send("POST", "api/recipes", body: recipe)
-        return recipe.title
+        return try JSONDecoder().decode(NewRecipe.self, from: data)
+    }
+
+    /// Splits lines such as "2 cups rice" into amount, unit and name, the same way the website does.
+    func parseIngredients(_ text: String) async throws -> [Ingredient] {
+        try JSONDecoder().decode([Ingredient].self, from: await send("POST", "api/ingredients/parse", body: ["text": text]))
     }
 
     // MARK: Sign-in

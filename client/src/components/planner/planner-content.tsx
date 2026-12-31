@@ -14,7 +14,6 @@ import { reportError } from "@/lib/notify";
 import { pickMeals } from "@/lib/randomize";
 import { theme } from "@/lib/styles";
 import { DayCard, PastDayCard } from "./day-card";
-import { TonightCard } from "./tonight-card";
 import { usePlanner } from "./use-planner";
 
 export function PlannerContent() {
@@ -25,7 +24,6 @@ export function PlannerContent() {
   const { data: cooked = {} } = useRecipeCooked();
   const [showPast, setShowPast] = useState(false);
 
-  const tonight = getMeal(todayKey);
   const pastMealCount = past.filter((d) => getMeal(d.dateKey)).length;
   const unlockedDates = current.map((d) => d.dateKey).filter((date) => !getMeal(date)?.locked);
 
@@ -72,7 +70,6 @@ export function PlannerContent() {
       <h1 className={`${theme.heading} mb-4`}>What&apos;s for Dinner?</h1>
 
       <InstallPrompt />
-      {tonight && <TonightCard meal={tonight} />}
 
       {recipes.filter(isRealRecipe).length === 0 && <WelcomeCard />}
 

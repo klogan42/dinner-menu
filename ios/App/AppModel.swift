@@ -50,11 +50,35 @@ final class AppModel {
 
     func loadRecipes() async {
         do {
-            recipes = try await API.signedIn().recipes().sorted {
-                ($0.isFavorite ? 0 : 1, $0.title.lowercased()) < ($1.isFavorite ? 0 : 1, $1.title.lowercased())
-            }
+            recipes = Self.sorted(try await API.signedIn().recipes())
         } catch {
             handle(error)
+        }
+    }
+
+    /// Favorites first, then by name.
+    private static func sorted(_ recipes: [Recipe]) -> [Recipe] {
+        recipes.sorted {
+            ($0.isFavorite ? 0 : 1, $0.title.lowercased()) < ($1.isFavorite ? 0 : 1, $1.title.lowercased())
+        }
+    }
+
+    /// Saves a recipe. Throws so the form can stay open and say what went wrong.
+    @discardableResult
+    func addRecipe(_ recipe: API.NewRecipe) async throws -> Recipe {
+        let saved = try await API.signedIn().createRecipe(recipe)
+        recipes = Self.sorted(recipes + [saved])
+        return saved
+    }
+
+    /// Saves a recipe with only a name and plans it. The details can be filled in later on the website.
+    func addMeal(named title: String, on date: String) async {
+        do {
+            await setMeal(try await addRecipe(API.NewRecipe(title: title)), on: date)
+        } catch let error as APIError {
+            handle(error)
+        } catch {
+            errorMessage = "You're offline, so \(title) wasn't added."
         }
     }
 

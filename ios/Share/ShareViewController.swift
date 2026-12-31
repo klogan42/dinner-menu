@@ -62,7 +62,8 @@ private struct ShareView: View {
             return
         }
         do {
-            status = .saved(try await API.signedIn().importRecipe(from: url))
+            let api = try API.signedIn()
+            status = .saved(try await api.createRecipe(api.readRecipe(from: url)).title)
         } catch APIError.signedOut {
             status = .failed("Open the Dinner Table app and sign in first.")
         } catch let error as APIError {
