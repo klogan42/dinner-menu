@@ -1,8 +1,8 @@
 # Dinner Table for iPhone
 
 A companion to the website: tonight's dinner, the week ahead, the shopping list, a Home and Lock Screen
-widget, Siri shortcuts, and adding recipes by hand, from a link, or from Safari's share sheet. Editing
-recipes, household and account settings are on the website.
+widget, Siri shortcuts, and recipes you can edit or add by hand, from a link, or from Safari's share
+sheet. Tags, deleting recipes, household and account settings are on the website.
 
 ## Run it
 
