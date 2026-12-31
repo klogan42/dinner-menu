@@ -193,6 +193,8 @@ extension RecipeScan {
                 }
             } else if part == .top, !hasHeading, Self.isAmount(line.text) {
                 part = .ingredients
+                // The list may have started with something that has no amount, like "Bread"
+                if !line.startsBlock { Self.takeListStart(from: &top, above: line).forEach { addIngredient($0) } }
             } else if part == .ingredients, Self.isStep(line) {
                 part = .steps
             }
@@ -203,7 +205,28 @@ extension RecipeScan {
             case .ignored: break
             }
         }
-        readTop(top)
+        if isEmpty, top.count > 1 { readPlainList(top) } else { readTop(top) }
+    }
+
+    /// Removes and returns the lines that run straight into the first amount, leaving the title.
+    private static func takeListStart(from top: inout [Line], above line: Line) -> [Line] {
+        var start: [Line] = []
+        while top.count > 1, let last = top.last, last.height < 1.3 * line.height {
+            start.insert(top.removeLast(), at: 0)
+            if last.startsBlock { break }
+        }
+        return start
+    }
+
+    /// Reads a note with no headings or amounts: a name, then what goes in it, then maybe what to do.
+    private mutating func readPlainList(_ lines: [Line]) {
+        // Handwriting varies in size, so the first line is the name unless another is much bigger
+        let biggest = lines.indices.max { lines[$0].height < lines[$1].height } ?? 0
+        let name = lines[biggest].height > 1.5 * lines[0].height ? biggest : 0
+        readTop([lines[name]])
+        for line in lines[(name + 1)...] {
+            if !steps.isEmpty || Self.isStep(line) { addStep(line) } else { addIngredient(line) }
+        }
     }
 
     private static func isPageNumber(_ text: String) -> Bool {
