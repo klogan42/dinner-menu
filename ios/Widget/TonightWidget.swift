@@ -59,7 +59,7 @@ struct TonightWidgetView: View {
     let entry: TonightEntry
 
     private var title: String {
-        entry.isSignedIn ? entry.tonight?.title ?? "Nothing planned" : "Open the app to sign in"
+        entry.isSignedIn ? entry.tonight?.title ?? "Nothing planned" : "Open the app to get started"
     }
 
     var body: some View {

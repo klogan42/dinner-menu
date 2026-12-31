@@ -14,7 +14,7 @@ export default function SupportPage() {
           Email klogan4242@gmail.com
         </a>
         <p className="text-amber-700/60">
-          Please include your account email and a description of the issue.
+          Please include your account email, if you have one, and a description of the issue.
         </p>
       </div>
     </div>

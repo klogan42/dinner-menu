@@ -12,6 +12,13 @@ enum AppConfig {
     }()
 }
 
+/// A plan started with only a name. There's no email or password, so the token is the only way in.
+struct GuestPlan: Codable, Equatable, Identifiable {
+    var id: String
+    var name: String
+    var token: String
+}
+
 /// The sign-in token, in the keychain where the widget and share extension can read it too.
 enum TokenStore {
     private static var query: [CFString: Any] {
@@ -32,11 +39,27 @@ enum TokenStore {
         return String(data: data, encoding: .utf8)
     }
 
+    /// The plan the token opens, if it was started with only a name rather than a website account.
+    static var guest: GuestPlan? {
+        var request = query
+        request[kSecReturnAttributes] = true
+        var result: CFTypeRef?
+        guard let token, SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess,
+              let item = result as? [CFString: Any],
+              let id = item[kSecAttrAccount] as? String, !id.isEmpty,
+              let name = item[kSecAttrLabel] as? String else { return nil }
+        return GuestPlan(id: id, name: name, token: token)
+    }
+
     @discardableResult
-    static func save(_ token: String) -> Bool {
+    static func save(_ token: String, guest: GuestPlan? = nil) -> Bool {
         clear()
         var item = query
         item[kSecValueData] = Data(token.utf8)
+        if let guest {
+            item[kSecAttrAccount] = guest.id
+            item[kSecAttrLabel] = guest.name
+        }
         // Readable while locked so the Lock Screen widget works, but never copied to another device
         item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess

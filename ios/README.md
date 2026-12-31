@@ -23,6 +23,10 @@ put `DEVELOPMENT_TEAM = <your team id>` in `Config/Local.xcconfig`.
 - `Share/`: "Dinner Table" in the share sheet
 - `Shared/`: models, API client and storage, compiled into all three
 
-Sign-in opens the website's `/app/connect` page and swaps a one-time code for a token kept in the
+New users only enter a name. `POST /api/app/start` creates an account with no email or password and
+returns a token that never expires, and `PlanBackup` keeps a copy in iCloud Keychain so the plan can be
+opened on their next iPhone. These accounts can't use the website, so Settings lets them delete the plan.
+
+"I already have an account" opens the website's `/app/connect` page and swaps a one-time code for a token kept in the
 keychain (see `client/src/lib/app-tokens.ts`). The last plan and any unsent shopping changes live in the
 app group, so the widget and offline use work.
