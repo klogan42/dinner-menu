@@ -6,7 +6,7 @@ enum APIError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .signedOut: "Please sign in again."
+        case .signedOut: "Please open the app and sign in again."
         case let .server(_, message): message ?? "Something went wrong. Please try again."
         }
     }
@@ -139,6 +139,17 @@ struct API {
         struct Answer: Decodable { var token: String }
         let data = try await send("POST", "api/app/token", body: ["code": code, "verifier": verifier])
         return try JSONDecoder().decode(Answer.self, from: data).token
+    }
+
+    /// Starts a new plan with only a name.
+    func start(name: String) async throws -> GuestPlan {
+        struct Answer: Decodable { var id, token: String }
+        let answer = try JSONDecoder().decode(Answer.self, from: await send("POST", "api/app/start", body: ["name": name]))
+        return GuestPlan(id: answer.id, name: name, token: answer.token)
+    }
+
+    func deleteAccount() async throws {
+        try await send("DELETE", "api/account")
     }
 
     func signOut() async throws {

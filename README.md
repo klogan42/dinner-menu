@@ -8,7 +8,7 @@ A weekly meal planning app for browsing recipes, planning dinners for the week, 
 - **Database:** MongoDB (Mongoose)
 - **Styling:** Tailwind CSS, shadcn/ui
 - **Data Fetching:** TanStack Query
-- **Sign-in:** Auth.js (Google, or email and password)
+- **Sign-in:** Auth.js (Google, or email and password); the iPhone app can start with only a name
 
 ## Getting Started
 
@@ -87,11 +87,12 @@ A SwiftUI companion app lives in [`ios/`](ios/README.md).
 | POST | `/api/household/invite`, `/api/household/join` | Create or accept an invite |
 | DELETE | `/api/household/members/{id}` | Leave a plan, or remove someone from yours |
 | GET | `/api/plan?from=2026-03-01&days=7` | Meals and shopping list in one call, for the iOS app |
+| POST | `/api/app/start` | Start a plan in the iOS app with only a name |
 | POST, DELETE | `/api/app/token` | Sign the iOS app in or out |
 | GET | `/api/planner/current-week?userId=…&tz=America/Chicago` | This week's plan for scripts |
 
 Endpoints take the browser session, or the iOS app's `Authorization: Bearer` token. The exceptions
-are `register`, `app/token`, and `current-week`, which needs an `x-api-key` header matching
+are `register`, `app/start`, `app/token`, and `current-week`, which needs an `x-api-key` header matching
 `API_SECRET_KEY`. Pass `tz` so "this week" follows your time zone rather than the server's.
 
 ### Shared plans

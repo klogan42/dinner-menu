@@ -5,12 +5,17 @@ import WidgetKit
 @MainActor @Observable
 final class AppModel {
     private(set) var isSignedIn = TokenStore.token != nil
+    /// Set when the plan was started with only a name, so there's no website account behind it.
+    private(set) var guest = TokenStore.guest
     private(set) var plan = LocalStore.plan
     private(set) var recipes: [Recipe] = []
     private(set) var unsentCount = LocalStore.outbox.count
     /// True when the last refresh couldn't reach the server, so what's shown may be old.
     private(set) var isOffline = false
     var errorMessage: String?
+    /// A name-only plan the server turned down. It's kept until the person says to remove it, since the
+    /// token can't be replaced if the server was wrong.
+    var rejectedPlan: GuestPlan?
 
     private var isSyncing = false
     private var syncAgain = false
@@ -109,27 +114,65 @@ final class AppModel {
         Task { await refresh() }
     }
 
-    func signIn(token: String) async {
+    func startPlan(name: String) async {
+        do {
+            let guest = try await API().start(name: name)
+            let isBackedUp = PlanBackup.save(guest)
+            await signIn(token: guest.token, guest: guest)
+            if !isBackedUp { errorMessage = "Your plan is ready, but it couldn't be backed up to iCloud Keychain." }
+        } catch let error as APIError {
+            handle(error)
+        } catch {
+            errorMessage = "Couldn't start your plan. Check your connection and try again."
+        }
+    }
+
+    func signIn(token: String, guest: GuestPlan? = nil) async {
         LocalStore.clear()
-        guard TokenStore.save(token) else {
+        guard TokenStore.save(token, guest: guest) else {
             errorMessage = "Couldn't save your sign-in on this iPhone."
             return
         }
+        self.guest = guest
         isSignedIn = true
         await refresh()
     }
 
     func signOut() async {
-        let api = try? API.signedIn()
+        if let guest, !PlanBackup.save(guest) {
+            errorMessage = "Your plan couldn't be saved to the keychain, so you're still signed in. Signing out now would lose it."
+            return
+        }
+        let api = guest == nil ? try? API.signedIn() : nil
         forgetAccount()
+        // A name-only plan's token has to keep working, since it's the only way back in
         // Best effort: the token is gone from this phone either way
         try? await api?.signOut()
+    }
+
+    /// Deletes a name-only plan here, on the server and from iCloud Keychain.
+    func deletePlan() async {
+        guard let guest else { return }
+        do {
+            do {
+                try await API(token: guest.token).deleteAccount()
+            } catch APIError.signedOut {
+                // Already deleted, such as when the answer to an earlier try got lost
+            }
+            PlanBackup.remove(guest)
+            forgetAccount()
+        } catch let error as APIError {
+            handle(error)
+        } catch {
+            errorMessage = "You're offline, so your plan wasn't deleted."
+        }
     }
 
     private func forgetAccount() {
         TokenStore.clear()
         LocalStore.clear()
         isSignedIn = false
+        guest = nil
         plan = nil
         recipes = []
         unsentCount = 0
@@ -139,7 +182,13 @@ final class AppModel {
 
     private func handle(_ error: Error) {
         switch error {
-        case APIError.signedOut: forgetAccount()
+        case APIError.signedOut:
+            // Make sure there's a copy to come back to before letting go of the token
+            if let guest {
+                guard PlanBackup.save(guest) else { return isOffline = true }
+                rejectedPlan = guest
+            }
+            forgetAccount()
         case let error as APIError: errorMessage = error.localizedDescription
         case is CancellationError: break
         case let error as URLError where error.code == .cancelled: break

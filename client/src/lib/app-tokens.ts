@@ -7,6 +7,8 @@ import { clientPromise } from "@/lib/mongodb";
 
 const CODE_LASTS_MS = 5 * 60 * 1000;
 const TOKEN_LASTS_MS = 365 * 24 * 60 * 60 * 1000;
+/** For accounts with no email or password: the token is their only way in, so it must never lapse. */
+export const NEVER_EXPIRES = new Date("9999-12-31T00:00:00Z");
 
 type Stored = { _id: string; userId: string; expiresAt: Date; challenge?: string };
 
@@ -36,15 +38,16 @@ export async function createCode(userId: string, challenge: string) {
 
 /** Returns a token, or null when the code is wrong, used, expired, or not this app's. */
 export async function redeemCode(code: string, verifier: string) {
-  const { codes, tokens } = await collections();
+  const { codes } = await collections();
   const stored = await codes.findOneAndDelete({ _id: hash(code) });
   if (!stored || stored.expiresAt < new Date() || stored.challenge !== hash(verifier)) return null;
+  return createToken(stored.userId);
+}
+
+export async function createToken(userId: string, expiresAt = new Date(Date.now() + TOKEN_LASTS_MS)) {
+  const { tokens } = await collections();
   const token = newSecret();
-  await tokens.insertOne({
-    _id: hash(token),
-    userId: stored.userId,
-    expiresAt: new Date(Date.now() + TOKEN_LASTS_MS),
-  });
+  await tokens.insertOne({ _id: hash(token), userId, expiresAt });
   return token;
 }
 
