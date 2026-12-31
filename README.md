@@ -81,7 +81,7 @@ A SwiftUI companion app lives in [`ios/`](ios/README.md).
 | GET, PATCH | `/api/shopping-list` | Ticked and typed-in shopping items |
 | PATCH, DELETE | `/api/account` | Rename or delete the account |
 | POST | `/api/auth/register` | Create an email and password account |
-| POST | `/api/recipes/import` | Read a recipe from a web page, without saving it |
+| POST | `/api/recipes/import` | Read a recipe from a web page, or from its `html` if sent, without saving it |
 | POST | `/api/ingredients/parse` | Split lines like "2 cups rice" into amount, unit and name |
 | GET | `/api/household` | Who shares your plan |
 | POST | `/api/household/invite`, `/api/household/join` | Create or accept an invite |

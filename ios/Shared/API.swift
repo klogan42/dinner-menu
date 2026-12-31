@@ -11,6 +11,12 @@ enum APIError: LocalizedError {
         }
     }
 
+    /// Whether the server couldn't open a web page or find a recipe on it.
+    var isUnreadablePage: Bool {
+        if case .server(status: 422, _) = self { return true }
+        return false
+    }
+
     /// Whether sending the same request again could never work.
     var isPermanent: Bool {
         if case let .server(status, _) = self { return (400..<500).contains(status) && status != 408 && status != 429 }
@@ -122,9 +128,11 @@ struct API {
         try JSONDecoder().decode(Recipe.self, from: await send("POST", "api/recipes", body: recipe))
     }
 
-    /// Reads a recipe from a web page, without saving it.
-    func readRecipe(from url: URL) async throws -> NewRecipe {
-        let data = try await send("POST", "api/recipes/import", body: ["url": url.absoluteString])
+    /// Reads a recipe from a web page, without saving it. The server opens the page unless its contents are sent too.
+    func readRecipe(from url: URL, html: String? = nil) async throws -> NewRecipe {
+        var body = ["url": url.absoluteString]
+        if let html, !html.isEmpty { body["html"] = html }
+        let data = try await send("POST", "api/recipes/import", body: body)
         return try JSONDecoder().decode(NewRecipe.self, from: data)
     }
 
