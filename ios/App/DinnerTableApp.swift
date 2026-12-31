@@ -30,6 +30,7 @@ struct RootView: View {
             if model.isSignedIn {
                 TabView {
                     PlanView().tabItem { Label("Dinner", systemImage: "fork.knife") }
+                    RecipesView().tabItem { Label("Recipes", systemImage: "book") }
                     ShoppingView().tabItem { Label("Shopping", systemImage: "cart") }
                     SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }
                 }

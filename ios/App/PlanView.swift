@@ -107,9 +107,20 @@ private struct MealPicker: View {
         search.isEmpty ? model.recipes : model.recipes.filter { $0.title.localizedCaseInsensitiveContains(search) }
     }
 
+    private var newTitle: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var canAdd: Bool {
+        !newTitle.isEmpty && !model.recipes.contains { $0.title.localizedCaseInsensitiveCompare(newTitle) == .orderedSame }
+    }
+
     var body: some View {
         NavigationStack {
             List {
+                if canAdd {
+                    Button("Add \u{201C}\(newTitle)\u{201D}", systemImage: "plus") {
+                        dismiss()
+                        Task { await model.addMeal(named: String(newTitle.prefix(255)), on: day.date) }
+                    }
+                }
                 if day.meal != nil {
                     Button("Clear This Day", role: .destructive) { choose(nil) }
                 }
@@ -127,7 +138,7 @@ private struct MealPicker: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background.ignoresSafeArea())
-            .searchable(text: $search, prompt: "Search recipes")
+            .searchable(text: $search, prompt: "Search or add a meal")
             .navigationTitle(DateKey.date(day.date)?.formatted(.dateTime.weekday(.wide).month().day()) ?? "Dinner")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .task { await model.loadRecipes() }
