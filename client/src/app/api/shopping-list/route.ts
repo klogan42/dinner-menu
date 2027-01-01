@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { fail, handle } from "@/lib/api-route";
 import { connectDB } from "@/lib/mongodb";
 import { ShoppingList, IShoppingList } from "@/models/ShoppingList";
 import { requirePlanId } from "@/lib/session";
@@ -11,24 +12,19 @@ const MAX_ENTRIES = 500;
 export async function GET() {
   const auth = await requirePlanId();
   if (auth.error) return auth.error;
-  try {
+  return handle("GET /api/shopping-list", async () => {
     await connectDB();
     return NextResponse.json(await getShoppingState(auth.planId));
-  } catch (err) {
-    console.error("GET /api/shopping-list error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }
 
 // PATCH /api/shopping-list — apply one change, so two people shopping don't undo each other
 export async function PATCH(req: NextRequest) {
   const auth = await requirePlanId();
   if (auth.error) return auth.error;
-  try {
+  return handle("PATCH /api/shopping-list", async () => {
     const parsed = shoppingActionSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-    }
+    if (!parsed.success) return fail("This shopping list change isn't valid.", 400);
     await connectDB();
     const action = parsed.data;
     const filter = { userId: auth.planId };
@@ -64,8 +60,5 @@ export async function PATCH(req: NextRequest) {
       }
     }
     return new NextResponse(null, { status: 204 });
-  } catch (err) {
-    console.error("PATCH /api/shopping-list error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }

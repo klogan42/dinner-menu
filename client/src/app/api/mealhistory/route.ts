@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { fail, handle } from "@/lib/api-route";
 import { connectDB } from "@/lib/mongodb";
 import { MealHistory } from "@/models/MealHistory";
 import { mealChangesSchema, mealHistoryQuerySchema } from "@/lib/validations";
@@ -9,7 +10,7 @@ import { MealHistoryEntry } from "@/lib/types";
 export async function GET(req: NextRequest) {
   const auth = await requirePlanId();
   if (auth.error) return auth.error;
-  try {
+  return handle("GET /api/mealhistory", async () => {
     await connectDB();
     const { searchParams } = req.nextUrl;
     const parsed = mealHistoryQuerySchema.safeParse({
@@ -17,9 +18,7 @@ export async function GET(req: NextRequest) {
       month: searchParams.get("month"),
     });
 
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Valid year and month required" }, { status: 400 });
-    }
+    if (!parsed.success) return fail("Valid year and month required", 400);
 
     const { year, month } = parsed.data;
     const lastDay = new Date(year, month, 0).getDate();
@@ -42,21 +41,16 @@ export async function GET(req: NextRequest) {
     }
 
     return NextResponse.json(result);
-  } catch (err) {
-    console.error("GET /api/mealhistory error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }
 
 // PUT /api/mealhistory — set or clear the meals for one or more dates
 export async function PUT(req: NextRequest) {
   const auth = await requirePlanId();
   if (auth.error) return auth.error;
-  try {
+  return handle("PUT /api/mealhistory", async () => {
     const parsed = mealChangesSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-    }
+    if (!parsed.success) return fail("These meal changes aren't valid.", 400);
     await connectDB();
     await MealHistory.bulkWrite(
       parsed.data.changes.map(({ date, recipeId, restaurantId, leftoversOfId, locked }) => {
@@ -72,8 +66,5 @@ export async function PUT(req: NextRequest) {
       })
     );
     return new NextResponse(null, { status: 204 });
-  } catch (err) {
-    console.error("PUT /api/mealhistory error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }

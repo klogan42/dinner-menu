@@ -1,26 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
-import { clientPromise } from "@/lib/mongodb";
-import { requireUserId } from "@/lib/session";
-import { accountSchema } from "@/lib/validations";
 import { ObjectId } from "mongodb";
-import { connectDB } from "@/lib/mongodb";
+import { fail, handle } from "@/lib/api-route";
+import { planMembers } from "@/lib/household";
+import { clientPromise, connectDB } from "@/lib/mongodb";
+import { planIdFor, requireUserId } from "@/lib/session";
+import { accountSchema } from "@/lib/validations";
+import { MealHistory } from "@/models/MealHistory";
 import { Recipe } from "@/models/Recipe";
 import { Restaurant } from "@/models/Restaurant";
-import { MealHistory } from "@/models/MealHistory";
 import { ShoppingList } from "@/models/ShoppingList";
-import { planMembers } from "@/lib/household";
-import { planIdFor } from "@/lib/session";
 
 // PATCH /api/account — update name
 export async function PATCH(req: NextRequest) {
   const auth = await requireUserId();
   if (auth.error) return auth.error;
 
-  try {
+  return handle("PATCH /api/account", async () => {
     const parsed = accountSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 });
-    }
+    if (!parsed.success) return fail(parsed.error.issues[0].message, 400);
 
     const db = (await clientPromise).db();
     await db.collection("users").updateOne(
@@ -29,10 +26,7 @@ export async function PATCH(req: NextRequest) {
     );
 
     return NextResponse.json({ success: true });
-  } catch (err) {
-    console.error("PATCH /api/account error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }
 
 // DELETE /api/account — delete the account and its data; a plan others still share stays with them
@@ -40,7 +34,7 @@ export async function DELETE() {
   const auth = await requireUserId();
   if (auth.error) return auth.error;
 
-  try {
+  return handle("DELETE /api/account", async () => {
     await connectDB();
     const db = (await clientPromise).db();
 
@@ -66,8 +60,5 @@ export async function DELETE() {
     ]);
 
     return new NextResponse(null, { status: 204 });
-  } catch (err) {
-    console.error("DELETE /api/account error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { fail, handle } from "@/lib/api-route";
 import { connectDB } from "@/lib/mongodb";
 import { Restaurant } from "@/models/Restaurant";
 import { restaurantSchema } from "@/lib/validations";
@@ -8,31 +9,22 @@ import { requirePlanId } from "@/lib/session";
 export async function GET() {
   const auth = await requirePlanId();
   if (auth.error) return auth.error;
-  try {
+  return handle("GET /api/restaurants", async () => {
     await connectDB();
     const restaurants = await Restaurant.find({ userId: auth.planId }).sort({ createdAt: -1 });
     return NextResponse.json(restaurants);
-  } catch (err) {
-    console.error("GET /api/restaurants error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }
 
 // POST /api/restaurants
 export async function POST(req: NextRequest) {
   const auth = await requirePlanId();
   if (auth.error) return auth.error;
-  try {
+  return handle("POST /api/restaurants", async () => {
     await connectDB();
-    const body = await req.json();
-    const parsed = restaurantSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-    }
+    const parsed = restaurantSchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return fail("Something in this restaurant is missing, too long or not valid.", 400);
     const restaurant = await Restaurant.create({ ...parsed.data, userId: auth.planId });
     return NextResponse.json(restaurant, { status: 201 });
-  } catch (err) {
-    console.error("POST /api/restaurants error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }
