@@ -45,6 +45,7 @@ export function HouseholdCard() {
     if (!confirm(message)) return;
     try {
       await api.removeMember(id);
+      setLink(""); // it no longer works
       // Leaving switches to a different plan, so nothing loaded so far applies
       if (id === you?.id) await qc.resetQueries();
       else await qc.invalidateQueries({ queryKey: ["household"] });

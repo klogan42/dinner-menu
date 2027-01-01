@@ -19,7 +19,8 @@ function cleanText(value: unknown): string {
       return ENTITIES[name.toLowerCase()] ?? all;
     });
   // Decoded twice because many sites escape text that was already escaped
-  return decode(decode(value)).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  // A tag can't hold another "<"; without that rule, a long run of them takes minutes to read
+  return decode(decode(value)).replace(/<[^<>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 
 const asList = (value: unknown): unknown[] => (Array.isArray(value) ? value : value == null ? [] : [value]);
@@ -36,12 +37,13 @@ function findRecipe(value: unknown, depth = 0): Json | null {
 }
 
 /** Steps come as text, a list of text, HowToSteps, or HowToSections holding steps. */
-function readSteps(value: unknown): string[] {
+function readSteps(value: unknown, depth = 0): string[] {
+  if (depth > 6) return [];
   return asList(value).flatMap((item) => {
     if (typeof item === "string") return item.split(/\r?\n|<\/(?:p|li)>|<br\s*\/?>/i).map(cleanText);
     if (typeof item !== "object" || item === null) return [];
     const node = item as Json;
-    return node.itemListElement ? readSteps(node.itemListElement) : [cleanText(node.text ?? node.name)];
+    return node.itemListElement ? readSteps(node.itemListElement, depth + 1) : [cleanText(node.text ?? node.name)];
   }).filter(Boolean);
 }
 
@@ -53,9 +55,26 @@ function readMinutes(value: unknown): number {
   return Math.min(days * 1440 + hours * 60 + minutes, 10000);
 }
 
+/**
+ * The contents of each JSON-LD script. The page can be anything a stranger sends, so this only ever moves
+ * forward through it; one pattern for the whole element would rescan the page from every "<script".
+ */
+function* jsonLdScripts(html: string) {
+  const open = /<script([^<>]*)>/gi;
+  const close = /<\/script>/gi;
+  for (let tag = open.exec(html); tag; tag = open.exec(html)) {
+    if (!/application\/ld\+json/i.test(tag[1])) continue;
+    close.lastIndex = open.lastIndex;
+    const end = close.exec(html);
+    if (!end) return;
+    yield html.slice(open.lastIndex, end.index);
+    open.lastIndex = close.lastIndex;
+  }
+}
+
 /** Finds the recipe most cooking sites embed for search engines (schema.org JSON-LD). */
 export function extractRecipe(html: string, sourceUrl: string): ImportedRecipe | null {
-  for (const [, json] of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+  for (const json of jsonLdScripts(html)) {
     let data: unknown;
     try {
       // Some sites leave raw line breaks inside strings, which JSON doesn't allow
