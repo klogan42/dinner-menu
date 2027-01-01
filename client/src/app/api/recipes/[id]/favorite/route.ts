@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { fail, handle } from "@/lib/api-route";
 import { connectDB } from "@/lib/mongodb";
 import { Recipe } from "@/models/Recipe";
 import { requirePlanId, isValidId } from "@/lib/session";
@@ -10,17 +11,14 @@ export async function PATCH(
 ) {
   const auth = await requirePlanId();
   if (auth.error) return auth.error;
-  try {
+  return handle("PATCH /api/recipes/[id]/favorite", async () => {
     await connectDB();
     const { id } = await params;
-    if (!isValidId(id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!isValidId(id)) return fail("Not found", 404);
     const recipe = await Recipe.findOne({ _id: id, userId: auth.planId });
-    if (!recipe) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!recipe) return fail("Not found", 404);
     recipe.isFavorite = !recipe.isFavorite;
     await recipe.save();
     return NextResponse.json(recipe);
-  } catch (err) {
-    console.error("PATCH /api/recipes/[id]/favorite error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }

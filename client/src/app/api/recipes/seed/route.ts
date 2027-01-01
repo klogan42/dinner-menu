@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { fail, handle } from "@/lib/api-route";
 import { connectDB } from "@/lib/mongodb";
 import { Recipe } from "@/models/Recipe";
 import { parseIngredients } from "@/lib/ingredients";
@@ -42,7 +43,7 @@ export async function POST() {
   const auth = await requirePlanId();
   if (auth.error) return auth.error;
 
-  try {
+  return handle("POST /api/recipes/seed", async () => {
     await connectDB();
 
     // Only seed if the user has nothing beyond the built-in Eat Out and Leftovers
@@ -51,9 +52,7 @@ export async function POST() {
       isEatOut: { $ne: true },
       isLeftovers: { $ne: true },
     });
-    if (count > 0) {
-      return NextResponse.json({ error: "You already have recipes" }, { status: 400 });
-    }
+    if (count > 0) return fail("You already have recipes", 400);
 
     const docs = STARTER_RECIPES.map((r) => ({
       userId: auth.planId,
@@ -67,8 +66,5 @@ export async function POST() {
 
     await Recipe.insertMany(docs);
     return NextResponse.json({ added: docs.length });
-  } catch (err) {
-    console.error("POST /api/recipes/seed error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }

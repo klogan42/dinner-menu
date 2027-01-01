@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { handle } from "@/lib/api-route";
 import { connectDB } from "@/lib/mongodb";
 import { MealHistory } from "@/models/MealHistory";
 import { requirePlanId } from "@/lib/session";
@@ -10,7 +11,7 @@ export async function GET(
 ) {
   const auth = await requirePlanId();
   if (auth.error) return auth.error;
-  try {
+  return handle("GET /api/recipes/[id]/history", async () => {
     await connectDB();
     const { id } = await params;
 
@@ -24,8 +25,5 @@ export async function GET(
     }));
 
     return NextResponse.json(dates);
-  } catch (err) {
-    console.error("GET /api/recipes/[id]/history error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }

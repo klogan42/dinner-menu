@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
+import { handle } from "@/lib/api-route";
 import { connectDB } from "@/lib/mongodb";
 import { MealHistory } from "@/models/MealHistory";
 import { requirePlanId } from "@/lib/session";
 
-// GET /api/restaurants/visits — returns { [restaurantId]: lastVisitDate }
+// GET /api/restaurants/visits — returns { [restaurantId]: string[] } (dates visited, newest first)
 export async function GET() {
   const auth = await requirePlanId();
   if (auth.error) return auth.error;
-  try {
+  return handle("GET /api/restaurants/visits", async () => {
     await connectDB();
     const entries = await MealHistory.find({
       userId: auth.planId,
@@ -22,8 +23,5 @@ export async function GET() {
     }
 
     return NextResponse.json(result);
-  } catch (err) {
-    console.error("GET /api/restaurants/visits error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }

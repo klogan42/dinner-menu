@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { fail, handle } from "@/lib/api-route";
 import { connectDB } from "@/lib/mongodb";
 import { dateKeyInTimeZone, nextSevenDateKeys } from "@/lib/meals";
 import { loadMeals } from "@/lib/plan";
@@ -15,14 +16,10 @@ export async function GET(req: NextRequest) {
 
   const a = Buffer.from(apiKey ?? "");
   const b = Buffer.from(secret ?? "");
-  if (!secret || a.length !== b.length || !timingSafeEqual(a, b)) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  if (!secret || a.length !== b.length || !timingSafeEqual(a, b)) return fail("Unauthorized", 401);
 
   const userId = req.nextUrl.searchParams.get("userId");
-  if (!userId) {
-    return NextResponse.json({ error: "userId query parameter required" }, { status: 400 });
-  }
+  if (!userId) return fail("userId query parameter required", 400);
 
   let today = new Date();
   const timeZone = req.nextUrl.searchParams.get("tz");
@@ -31,11 +28,11 @@ export async function GET(req: NextRequest) {
       const [year, month, day] = dateKeyInTimeZone(timeZone).split("-").map(Number);
       today = new Date(year, month - 1, day);
     } catch {
-      return NextResponse.json({ error: "Unknown time zone" }, { status: 400 });
+      return fail("Unknown time zone", 400);
     }
   }
 
-  try {
+  return handle("GET /api/planner/current-week", async () => {
     await connectDB();
 
     const sunday = new Date(today);
@@ -60,8 +57,5 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.json(week);
-  } catch (err) {
-    console.error("GET /api/planner/current-week error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }

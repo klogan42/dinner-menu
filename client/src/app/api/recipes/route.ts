@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { fail, handle } from "@/lib/api-route";
 import { connectDB } from "@/lib/mongodb";
 import { Recipe } from "@/models/Recipe";
 import { recipeSchema } from "@/lib/validations";
@@ -8,31 +9,22 @@ import { requirePlanId } from "@/lib/session";
 export async function GET() {
   const auth = await requirePlanId();
   if (auth.error) return auth.error;
-  try {
+  return handle("GET /api/recipes", async () => {
     await connectDB();
     const recipes = await Recipe.find({ userId: auth.planId }).sort({ createdAt: -1 });
     return NextResponse.json(recipes);
-  } catch (err) {
-    console.error("GET /api/recipes error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }
 
 // POST /api/recipes
 export async function POST(req: NextRequest) {
   const auth = await requirePlanId();
   if (auth.error) return auth.error;
-  try {
+  return handle("POST /api/recipes", async () => {
     await connectDB();
-    const body = await req.json();
-    const parsed = recipeSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-    }
+    const parsed = recipeSchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return fail("Something in this recipe is missing, too long or not valid.", 400);
     const recipe = await Recipe.create({ ...parsed.data, userId: auth.planId });
     return NextResponse.json(recipe, { status: 201 });
-  } catch (err) {
-    console.error("POST /api/recipes error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }

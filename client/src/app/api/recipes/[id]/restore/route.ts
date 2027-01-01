@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { fail, handle } from "@/lib/api-route";
 import { connectDB } from "@/lib/mongodb";
 import { Recipe } from "@/models/Recipe";
 import { MealHistory } from "@/models/MealHistory";
@@ -9,20 +10,16 @@ import { deletedRecipeSchema } from "@/lib/validations";
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requirePlanId();
   if (auth.error) return auth.error;
-  try {
+  return handle("POST /api/recipes/[id]/restore", async () => {
     const { id } = await params;
-    if (!isValidId(id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (!isValidId(id)) return fail("Not found", 404);
     const parsed = deletedRecipeSchema.safeParse(await req.json().catch(() => null));
-    if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-    }
+    if (!parsed.success) return fail("This recipe couldn't be restored.", 400);
     await connectDB();
     const { recipe, meals, leftoversDates } = parsed.data;
     const userId = auth.planId;
 
-    if (await Recipe.exists({ _id: id })) {
-      return NextResponse.json({ error: "Recipe already exists" }, { status: 409 });
-    }
+    if (await Recipe.exists({ _id: id })) return fail("Recipe already exists", 409);
     await Recipe.create({ ...recipe, _id: id, userId });
 
     // Leave any day that has been planned again since
@@ -45,8 +42,5 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       );
     }
     return new NextResponse(null, { status: 204 });
-  } catch (err) {
-    console.error("POST /api/recipes/[id]/restore error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
+  });
 }
