@@ -1,8 +1,8 @@
 import { ShoppingList, IShoppingList } from "@/models/ShoppingList";
-import { ShoppingState, customKey } from "@/lib/shopping";
+import { ShoppingState, TICK_DAYS, customKey } from "@/lib/shopping";
 
 // The list covers a week, so a tick older than that belongs to an earlier shop
-const CHECK_LASTS_MS = 7 * 24 * 60 * 60 * 1000;
+const CHECK_LASTS_MS = TICK_DAYS * 24 * 60 * 60 * 1000;
 
 function toState(list: IShoppingList | null): ShoppingState {
   const checked = list?.checked ?? [];

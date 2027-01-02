@@ -1,4 +1,5 @@
 import { formatAmount, parseAmount } from "./amounts";
+import { dateKeyDaysAgo } from "./meals";
 import type { Ingredient } from "./types";
 
 export const AISLES = [
@@ -13,7 +14,7 @@ export const AISLES = [
 export type Aisle = (typeof AISLES)[number];
 
 export interface ShoppingItem {
-  /** Includes the quantity, so an item you ticked off comes back if you need more of it. */
+  /** The name, quantity and first day counted, so a tick says how much was bought and for when. See shoppingListFor. */
   key: string;
   name: string;
   amount: string;
@@ -36,11 +37,20 @@ export type ShoppingAction =
 
 export const EMPTY_SHOPPING: ShoppingState = { checked: [], items: [] };
 export const customKey = (id: string) => `custom:${id}`;
+/** What every key for the same planned item starts with, or null for typed-in items. */
+export const itemPrefix = (key: string) =>
+  key.startsWith(customKey("")) || !key.includes("|") ? null : key.slice(0, key.indexOf("|") + 1);
+
+/** An item has one tick at a time, whatever quantity it was for. */
+function withoutTick(checked: string[], key: string) {
+  const prefix = itemPrefix(key);
+  return checked.filter((other) => other !== key && !(prefix && other.startsWith(prefix)));
+}
 
 export function applyShoppingAction(state: ShoppingState, action: ShoppingAction): ShoppingState {
   switch (action.type) {
     case "check": {
-      const others = state.checked.filter((key) => key !== action.key);
+      const others = withoutTick(state.checked, action.key);
       return { ...state, checked: action.checked ? [...others, action.key] : others };
     }
     case "add":
@@ -156,6 +166,9 @@ function normalizeUnit(unit: string): { key: string; one: string; many: string }
   return { key: singular(lower), one: text, many: text };
 }
 
+const MAX_KEY = 500; // as validations.ts allows
+const DATE_LENGTH = "|2026-03-01".length;
+
 /** Adds up what the planned recipes need. Units that differ are listed side by side, e.g. "1 cup + 2 tbsp". */
 export function buildShoppingList(
   recipes: { ingredients: Ingredient[] }[],
@@ -185,7 +198,7 @@ export function buildShoppingList(
   const planned = [...byName].map(([nameKey, { name, totals, notes }]): ShoppingItem => {
     const sums = [...totals.values()].map((t) => `${formatAmount(t.value)} ${t.value > 1 ? t.many : t.one}`.trim());
     const amount = [...sums, ...notes].join(" + ");
-    return { key: `${nameKey}|${amount}`.slice(0, 500), name, amount, aisle: aisleFor(name) };
+    return { key: `${nameKey}|${amount}`.slice(0, MAX_KEY - DATE_LENGTH), name, amount, aisle: aisleFor(name) };
   });
   const typed = custom.map(({ id, name }): ShoppingItem => ({
     key: customKey(id), name, amount: "", aisle: aisleFor(name), customId: id,
@@ -193,7 +206,71 @@ export function buildShoppingList(
   return [...planned, ...typed].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function groupByAisle(items: ShoppingItem[]) {
+/** How far back meals are needed to tell what a tick still covers. Ticks last as long. */
+export const TICK_DAYS = 7;
+
+/** Reads "1 1/2 cups + a pinch" back into a number for each unit, and the text that isn't a number. */
+function readQuantity(amount: string) {
+  const totals = new Map<string, number>();
+  const notes = new Set<string>();
+  for (const part of amount.split(" + ").filter(Boolean)) {
+    const [, number, unit = ""] = part.match(/^(\d+(?: \d+\/\d+|\/\d+|\.\d+)?)(?: (.*))?$/) ?? [];
+    const value = number ? parseAmount(number) : null;
+    if (value === null) notes.add(part);
+    else totals.set(normalizeUnit(unit).key, value);
+  }
+  return { totals, notes };
+}
+
+function covers(bought: string, needed: string) {
+  const have = readQuantity(bought);
+  const need = readQuantity(needed);
+  return (
+    [...need.totals].every(([unit, value]) => (have.totals.get(unit) ?? 0) >= value - 0.001) &&
+    [...need.notes].every((note) => have.notes.has(note))
+  );
+}
+
+export interface ShoppingDay {
+  date: string;
+  ingredients: Ingredient[];
+}
+
+/**
+ * The shopping list from today on, with what's been bought ticked. `days` also needs the TICK_DAYS before
+ * today: food cooked since a tick is used up, so a tick covers an item only if it was enough for every meal
+ * from the day it counted from. Meals passing keep the tick, and needing more takes it away.
+ */
+export function shoppingListFor(days: ShoppingDay[], today: string, state: ShoppingState) {
+  // A tick made offline from an old list can count from before the meals in `days`, so it proves nothing
+  const earliest = dateKeyDaysAgo(TICK_DAYS, new Date(`${today}T00:00`));
+  const neededSince = new Map<string, Map<string, string>>();
+  const amountSince = (date: string, prefix: string) => {
+    if (!neededSince.has(date)) {
+      const items = buildShoppingList(days.filter((day) => day.date >= date));
+      neededSince.set(date, new Map(items.map((item) => [itemPrefix(item.key)!, item.amount])));
+    }
+    return neededSince.get(date)!.get(prefix) ?? "";
+  };
+
+  const isBought = (key: string, undatedKey: string) => {
+    const prefix = itemPrefix(key);
+    return state.checked.some((tick) => {
+      // Ticks saved before keys had a date count only for the same quantity
+      if (tick === key || tick === undatedKey) return true;
+      if (!prefix || !tick.startsWith(prefix)) return false;
+      const [, bought, date] = tick.slice(prefix.length).match(/^(.*)\|(\d{4}-\d{2}-\d{2})$/) ?? [];
+      return date !== undefined && date >= earliest && date <= today && covers(bought, amountSince(date, prefix));
+    });
+  };
+
+  return buildShoppingList(days.filter((day) => day.date >= today), state.items).map((item) => {
+    const key = item.customId ? item.key : `${item.key}|${today}`;
+    return { ...item, key, checked: isBought(key, item.key) };
+  });
+}
+
+export function groupByAisle<T extends ShoppingItem>(items: T[]) {
   return AISLES.map((aisle) => ({ aisle, items: items.filter((item) => item.aisle === aisle) })).filter(
     (group) => group.items.length > 0
   );
