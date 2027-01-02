@@ -1,8 +1,8 @@
 # Dinner Table for iPhone
 
-A companion to the website: tonight's dinner, the week ahead, the shopping list, a Home and Lock Screen
-widget, Siri shortcuts, and recipes you can edit or add by hand, from a photo, from a link, or from
-Safari's share sheet. Tags, deleting recipes, household and account settings are on the website.
+Everything the website does: planning the week, recipes, restaurants, the shopping list, sharing a plan and
+account settings. It adds a Home and Lock Screen widget, Siri shortcuts, and recipes from a photo or from
+Safari's share sheet.
 
 ## Run it
 
@@ -23,9 +23,15 @@ put `DEVELOPMENT_TEAM = <your team id>` in `Config/Local.xcconfig`.
 - `Share/`: "Dinner Table" in the share sheet
 - `Shared/`: models, API client and storage, compiled into all three
 
+`MealPicking` and `Amounts` choose meals and scale ingredients on the phone. They follow `randomize.ts` and
+`amounts.ts` in `client/src/lib/`, so change both together. `PlanChanges` holds the ways to change the plan, and
+`UndoBanner` offers to take back the ones that replace or clear meals, and deletes.
+
+Joining a plan means pasting the invite link in Settings. Tapping the link opens the website.
+
 New users only enter a name. `POST /api/app/start` creates an account with no email or password and
 returns a token that never expires, and `PlanBackup` keeps a copy in iCloud Keychain so the plan can be
-opened on their next iPhone. These accounts can't use the website, so Settings lets them delete the plan.
+opened on their next iPhone. These accounts can't use the website.
 
 "I already have an account" opens the website's `/app/connect` page and swaps a one-time code for a token kept in the
 keychain (see `client/src/lib/app-tokens.ts`). The last plan and any unsent shopping changes live in the

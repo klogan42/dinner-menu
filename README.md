@@ -79,7 +79,7 @@ A SwiftUI companion app lives in [`ios/`](ios/README.md).
 | GET | `/api/mealhistory` | Get meal history |
 | PUT | `/api/mealhistory` | Set or clear meals for one or more dates |
 | GET, PATCH | `/api/shopping-list` | Ticked and typed-in shopping items |
-| PATCH, DELETE | `/api/account` | Rename or delete the account |
+| GET, PATCH, DELETE | `/api/account` | Get, rename or delete the account |
 | POST | `/api/auth/register` | Create an email and password account |
 | POST | `/api/recipes/import` | Read a recipe from a web page, or from its `html` if sent, without saving it |
 | POST | `/api/recipes/scan` | Read a recipe from photos with Claude, for the iOS app, without saving it |

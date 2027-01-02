@@ -32,8 +32,11 @@ struct RootView: View {
                     PlanView().tabItem { Label("Dinner", systemImage: "fork.knife") }
                     RecipesView().tabItem { Label("Recipes", systemImage: "book") }
                     ShoppingView().tabItem { Label("Shopping", systemImage: "cart") }
+                    RestaurantsView().tabItem { Label("Spots", systemImage: "storefront") }
                     SettingsView().tabItem { Label("Settings", systemImage: "gearshape") }
                 }
+                // Clear of the tab bar
+                .overlay(alignment: .bottom) { UndoBanner().padding(.bottom, 64) }
             } else {
                 SignInView()
             }

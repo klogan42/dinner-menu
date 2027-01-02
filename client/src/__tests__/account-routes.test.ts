@@ -15,7 +15,7 @@ vi.mock("@/lib/rate-limit", () => ({ isRateLimited: limited, clientIp: () => "ip
 vi.mock("bcryptjs", () => ({ hash: async () => "hashed" }));
 
 import { POST as register } from "@/app/api/auth/register/route";
-import { PATCH as updateAccount } from "@/app/api/account/route";
+import { GET as getAccount, PATCH as updateAccount } from "@/app/api/account/route";
 
 const request = (body: unknown) =>
   new NextRequest("http://localhost/api", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) });
@@ -54,6 +54,18 @@ describe("POST /api/auth/register", () => {
     expect((await register(request(body))).status).toBe(409);
     limited.mockResolvedValue(true);
     expect((await register(request(body))).status).toBe(429);
+  });
+});
+
+describe("GET /api/account", () => {
+  it("returns only the name and email", async () => {
+    users.findOne.mockResolvedValue({ name: "Sam", email: "sam@example.test", password: "hashed" });
+    expect(await (await getAccount()).json()).toEqual({ name: "Sam", email: "sam@example.test" });
+    // Plans started in the app with only a name have no email
+    users.findOne.mockResolvedValue({ name: "Sam" });
+    expect(await (await getAccount()).json()).toEqual({ name: "Sam", email: null });
+    users.findOne.mockResolvedValue(null);
+    expect((await getAccount()).status).toBe(404);
   });
 });
 
