@@ -4,9 +4,9 @@ import { useState } from "react";
 import { ClipboardCopy, Plus, Printer, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMealHistory, useRecipes } from "@/lib/hooks";
-import { isRealRecipe, nextSevenDateKeys } from "@/lib/meals";
+import { daysAgo, isRealRecipe, nextDateKeys, nextSevenDateKeys } from "@/lib/meals";
 import { reportError } from "@/lib/notify";
-import { buildShoppingList, groupByAisle, shoppingListText } from "@/lib/shopping";
+import { TICK_DAYS, groupByAisle, shoppingListFor, shoppingListText } from "@/lib/shopping";
 import { theme } from "@/lib/styles";
 import { useShopping } from "./use-shopping";
 
@@ -15,17 +15,20 @@ const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slic
 export function ShoppingList() {
   const { state, isLoaded, unsentCount, act } = useShopping();
   const dates = nextSevenDateKeys();
-  const { history, isLoaded: mealsLoaded } = useMealHistory(dates);
+  const pastDates = nextDateKeys(TICK_DAYS, daysAgo(TICK_DAYS));
+  const { history, isLoaded: mealsLoaded } = useMealHistory([...pastDates, ...dates]);
   const { data: allRecipes } = useRecipes();
   const [newItem, setNewItem] = useState("");
   const [copied, setCopied] = useState(false);
 
   // Once for each day it's planned
-  const recipes = dates.flatMap((date) => allRecipes?.find((r) => r.id === history[date]?.recipeId) ?? []).filter(isRealRecipe);
-  const items = buildShoppingList(recipes, state.items);
-  const isChecked = (key: string) => state.checked.includes(key);
-  const remaining = items.filter((item) => !isChecked(item.key));
-  const missing = [...new Set(recipes.filter((r) => r.ingredients.length === 0).map((r) => r.title))];
+  const meals = [...pastDates, ...dates].flatMap((date) => {
+    const recipe = allRecipes?.find((r) => r.id === history[date]?.recipeId);
+    return recipe && isRealRecipe(recipe) ? [{ date, title: recipe.title, ingredients: recipe.ingredients }] : [];
+  });
+  const items = shoppingListFor(meals, dates[0], state);
+  const remaining = items.filter((item) => !item.checked);
+  const missing = [...new Set(meals.filter((m) => m.date >= dates[0] && m.ingredients.length === 0).map((m) => m.title))];
 
   const addItem = (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,12 +91,12 @@ export function ShoppingList() {
                   <label className="flex-1 flex items-center gap-3 min-h-[44px] cursor-pointer min-w-0">
                     <input
                       type="checkbox"
-                      checked={isChecked(item.key)}
+                      checked={item.checked}
                       disabled={!isLoaded}
                       onChange={(e) => act({ type: "check", key: item.key, checked: e.target.checked })}
                       className="size-5 accent-amber-500 shrink-0"
                     />
-                    <span className={`text-base break-words min-w-0 ${isChecked(item.key) ? "line-through opacity-50" : ""}`}>
+                    <span className={`text-base break-words min-w-0 ${item.checked ? "line-through opacity-50" : ""}`}>
                       {item.name}
                       {item.amount && <span className="text-amber-700/70 ml-2">{item.amount}</span>}
                     </span>

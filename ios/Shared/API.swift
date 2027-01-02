@@ -46,16 +46,16 @@ struct API {
     private struct Failure: Decodable { var error: String }
 
     @discardableResult
-    private func send(_ method: String, _ path: String, query: [String: String] = [:], body: (any Encodable)? = nil, timeout: TimeInterval? = nil) async throws -> Data {
+    private func send(_ method: String, _ path: String, query: [String: String] = [:], body: (any Encodable)? = nil, json: Data? = nil, timeout: TimeInterval? = nil) async throws -> Data {
         var url = baseURL.appending(path: path)
         if !query.isEmpty { url.append(queryItems: query.map { URLQueryItem(name: $0.key, value: $0.value) }) }
         var request = URLRequest(url: url)
         request.httpMethod = method
         if let timeout { request.timeoutInterval = timeout }
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        if let body {
+        if let json = try json ?? body.map({ try JSONEncoder().encode($0) }) {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(body)
+            request.httpBody = json
         }
         let (data, response) = try await Self.session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -68,8 +68,8 @@ struct API {
 
     // MARK: Plan
 
-    func plan(from date: Date = .now, days: Int = 7) async throws -> Plan {
-        let data = try await send("GET", "api/plan", query: ["from": DateKey.make(date), "days": String(days)])
+    func plan(from date: String = DateKey.make(), days: Int = 7) async throws -> Plan {
+        let data = try await send("GET", "api/plan", query: ["from": date, "days": String(days)])
         return try JSONDecoder().decode(Plan.self, from: data)
     }
 
@@ -77,22 +77,33 @@ struct API {
         try JSONDecoder().decode([Recipe].self, from: await send("GET", "api/recipes"))
     }
 
-    private struct MealChange: Encodable {
-        var date: String
-        var recipeId: String?
-
-        // The server tells "clear this day" (null) apart from a missing field
-        func encode(to encoder: Encoder) throws {
-            var c = encoder.container(keyedBy: CodingKeys.self)
-            try c.encode(date, forKey: .date)
-            try c.encode(recipeId, forKey: .recipeId)
+    /// What the days in every month these dates touch hold, by date. Empty days are left out.
+    func mealHistory(covering dates: [String]) async throws -> [String: MealEntry] {
+        try await withThrowingTaskGroup(of: [String: MealEntry].self) { group in
+            for month in Set(dates.map { $0.prefix(7) }) {
+                let parts = month.split(separator: "-").compactMap { Int($0) }
+                guard parts.count == 2 else { continue }
+                group.addTask {
+                    let data = try await send("GET", "api/mealhistory", query: ["year": String(parts[0]), "month": String(parts[1])])
+                    return try JSONDecoder().decode([String: MealEntry].self, from: data)
+                }
+            }
+            return try await group.reduce(into: [:]) { $0.merge($1) { first, _ in first } }
         }
-        enum CodingKeys: String, CodingKey { case date, recipeId }
     }
 
-    /// Plans a recipe for a day, or clears the day when it's nil.
-    func setMeal(_ recipeId: String?, on date: String) async throws {
-        try await send("PUT", "api/mealhistory", body: ["changes": [MealChange(date: date, recipeId: recipeId)]])
+    func setMeals(_ changes: [MealChange]) async throws {
+        try await send("PUT", "api/mealhistory", body: ["changes": changes])
+    }
+
+    /// Every day each recipe was planned, by recipe id, newest first. Includes days still to come.
+    func recipeDates() async throws -> [String: [String]] {
+        try JSONDecoder().decode([String: [String]].self, from: await send("GET", "api/recipes/cooked"))
+    }
+
+    /// Every day each restaurant was planned, by restaurant id, newest first. Includes days still to come.
+    func restaurantDates() async throws -> [String: [String]] {
+        try JSONDecoder().decode([String: [String]].self, from: await send("GET", "api/restaurants/visits"))
     }
 
     func updateShopping(_ action: ShoppingAction) async throws {
@@ -110,7 +121,7 @@ struct API {
         var cookTimeMinutes = 0
         var servings = 4
         var sourceUrl = ""
-        // Not shown in the app. The server clears whatever an update leaves out, so these are sent back as they were.
+        // The server clears whatever an update leaves out, so these are always sent back
         var tags: [String]?
         var isFavorite: Bool?
     }
@@ -122,6 +133,25 @@ struct API {
     /// Replaces everything in a saved recipe.
     func updateRecipe(_ id: String, to recipe: NewRecipe) async throws -> Recipe {
         try JSONDecoder().decode(Recipe.self, from: await send("PUT", "api/recipes/\(id)", body: recipe))
+    }
+
+    /// Also takes it off every day it was planned. Returns what `restoreRecipe` needs to undo that.
+    func deleteRecipe(_ id: String) async throws -> Data {
+        try await send("DELETE", "api/recipes/\(id)")
+    }
+
+    func restoreRecipe(_ id: String, deleted: Data) async throws {
+        try await send("POST", "api/recipes/\(id)/restore", json: deleted)
+    }
+
+    /// Makes it a favorite, or stops it being one.
+    func toggleFavorite(_ recipe: Recipe) async throws -> Recipe {
+        try JSONDecoder().decode(Recipe.self, from: await send("PATCH", "api/recipes/\(recipe.id)/favorite"))
+    }
+
+    /// Adds a few recipes to a plan that has none.
+    func addStarterRecipes() async throws {
+        try await send("POST", "api/recipes/seed")
     }
 
     @discardableResult
@@ -154,6 +184,84 @@ struct API {
         try JSONDecoder().decode([Ingredient].self, from: await send("POST", "api/ingredients/parse", body: ["text": text]))
     }
 
+    // MARK: Restaurants
+
+    /// Every field is sent, as the server clears whatever an update leaves out.
+    struct NewRestaurant: Encodable {
+        var name: String
+        var cuisine = ""
+        var rating = 0.0
+        var notes = ""
+        var isFavorite = false
+    }
+
+    func restaurants() async throws -> [Restaurant] {
+        try JSONDecoder().decode([Restaurant].self, from: await send("GET", "api/restaurants"))
+    }
+
+    func createRestaurant(_ restaurant: NewRestaurant) async throws -> Restaurant {
+        try JSONDecoder().decode(Restaurant.self, from: await send("POST", "api/restaurants", body: restaurant))
+    }
+
+    func updateRestaurant(_ id: String, to restaurant: NewRestaurant) async throws -> Restaurant {
+        try JSONDecoder().decode(Restaurant.self, from: await send("PUT", "api/restaurants/\(id)", body: restaurant))
+    }
+
+    /// Days spent there stay as eating out, without a place. Returns what `restoreRestaurant` needs to undo that.
+    func deleteRestaurant(_ id: String) async throws -> Data {
+        try await send("DELETE", "api/restaurants/\(id)")
+    }
+
+    func restoreRestaurant(_ id: String, deleted: Data) async throws {
+        try await send("POST", "api/restaurants/\(id)/restore", json: deleted)
+    }
+
+    /// Makes it a favorite, or stops it being one.
+    func toggleFavorite(_ restaurant: Restaurant) async throws -> Restaurant {
+        try JSONDecoder().decode(Restaurant.self, from: await send("PATCH", "api/restaurants/\(restaurant.id)/favorite"))
+    }
+
+    // MARK: Account and household
+
+    struct Account: Decodable {
+        var name: String?
+        var email: String?
+    }
+
+    func account() async throws -> Account {
+        try JSONDecoder().decode(Account.self, from: await send("GET", "api/account"))
+    }
+
+    func rename(to name: String) async throws {
+        try await send("PATCH", "api/account", body: ["name": name])
+    }
+
+    /// A plan that others share stays with them.
+    func deleteAccount() async throws {
+        try await send("DELETE", "api/account")
+    }
+
+    /// Everyone who shares the plan, this person included.
+    func household() async throws -> [HouseholdMember] {
+        try JSONDecoder().decode([HouseholdMember].self, from: await send("GET", "api/household"))
+    }
+
+    /// Makes a link that lets anyone join for 7 days. The one before it stops working.
+    func createInvite() async throws -> URL {
+        struct Answer: Decodable { var path: String }
+        return baseURL.appending(path: try JSONDecoder().decode(Answer.self, from: await send("POST", "api/household/invite")).path)
+    }
+
+    /// Moves this account to the plan the invite is for.
+    func joinHousehold(invite: String) async throws {
+        try await send("POST", "api/household/join", body: ["token": invite])
+    }
+
+    /// Removes someone from the plan, or leaves it when it's this person.
+    func removeMember(_ id: String) async throws {
+        try await send("DELETE", "api/household/members/\(id)")
+    }
+
     // MARK: Sign-in
 
     func redeem(code: String, verifier: String) async throws -> String {
@@ -167,10 +275,6 @@ struct API {
         struct Answer: Decodable { var id, token: String }
         let answer = try JSONDecoder().decode(Answer.self, from: await send("POST", "api/app/start", body: ["name": name]))
         return GuestPlan(id: answer.id, name: name, token: answer.token)
-    }
-
-    func deleteAccount() async throws {
-        try await send("DELETE", "api/account")
     }
 
     func signOut() async throws {

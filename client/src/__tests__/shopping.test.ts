@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  EMPTY_SHOPPING, aisleFor, applyShoppingAction, buildShoppingList, customKey, shoppingListText,
+  EMPTY_SHOPPING, aisleFor, applyShoppingAction, buildShoppingList, customKey, shoppingListFor, shoppingListText,
 } from "@/lib/shopping";
 
 const recipe = (...ingredients: [string, string, string][]) => ({
@@ -32,16 +32,68 @@ describe("buildShoppingList", () => {
     ).toEqual({ Butter: "1 cup + 2 tbsp", Salt: "a pinch", Garlic: "2-3 cloves", Parsley: "" });
   });
 
-  it("gives an item a new key when its quantity changes, so its tick goes away", () => {
-    const once = buildShoppingList([recipe(["Egg", "2", ""])])[0];
-    const twice = buildShoppingList([recipe(["Egg", "2", ""]), recipe(["Eggs", "2", ""])])[0];
-    expect(twice.amount).toBe("4");
-    expect(twice.key).not.toBe(once.key);
-  });
-
   it("includes typed-in items, and groups the text by aisle", () => {
     const items = buildShoppingList([recipe(["Milk", "1", "cup"])], [{ id: "1", name: "Paper towels" }, { id: "2", name: "Apples" }]);
     expect(shoppingListText(items)).toBe("Produce\n- Apples\n\nDairy & Eggs\n- Milk: 1 cup\n\nOther\n- Paper towels");
+  });
+});
+
+describe("shoppingListFor", () => {
+  const MON = "2026-03-02", TUE = "2026-03-03", WED = "2026-03-04", THU = "2026-03-05";
+  const meal = (date: string, amount: string, unit = "lb", name = "ground beef") => ({ date, ...recipe([name, amount, unit]) });
+  const list = (days: ReturnType<typeof meal>[], today: string, checked: string[] = []) =>
+    shoppingListFor(days, today, { checked, items: [] });
+  /** Ticks everything on the list, as on `today`. */
+  const buy = (days: ReturnType<typeof meal>[], today: string) => list(days, today).map((i) => i.key);
+
+  it("keeps an item ticked as its meals pass", () => {
+    const days = [meal(MON, "1"), meal(WED, "2")];
+    const ticks = buy(days, MON);
+    expect(list(days, MON, ticks)).toMatchObject([{ amount: "3 lb", checked: true }]);
+    expect(list(days, TUE, ticks)).toMatchObject([{ amount: "2 lb", checked: true }]);
+  });
+
+  it("keeps it ticked when a meal is taken off", () => {
+    const ticks = buy([meal(MON, "1"), meal(WED, "2")], MON);
+    expect(list([meal(WED, "2")], MON, ticks)).toMatchObject([{ checked: true }]);
+  });
+
+  it("brings it back when more is needed", () => {
+    const ticks = buy([meal(MON, "1")], MON);
+    expect(list([meal(MON, "1"), meal(WED, "2")], MON, ticks)).toMatchObject([{ amount: "3 lb", checked: false }]);
+  });
+
+  it("doesn't count food that has been cooked since", () => {
+    const days = [meal(MON, "1"), meal(WED, "2")];
+    const ticks = buy(days, MON);
+    // 3 lb was bought and 1 lb is gone, so 3 lb isn't covered even though the quantity matches
+    expect(list([...days, meal(THU, "1")], TUE, ticks)).toMatchObject([{ amount: "3 lb", checked: false }]);
+  });
+
+  it("compares fractions, units and amounts that aren't numbers", () => {
+    const days = [meal(MON, "1/2", "cup", "milk"), meal(WED, "1", "cup", "milk"), meal(WED, "a pinch", "", "salt")];
+    const ticks = buy(days, MON);
+    expect(ticks).toContain(`milk|1 1/2 cups|${MON}`);
+    expect(list(days, TUE, ticks).every((i) => i.checked)).toBe(true);
+    expect(list([...days, meal(THU, "2", "tbsp", "milk")], TUE, ticks).find((i) => i.name === "milk")?.checked).toBe(false);
+    expect(list([meal(WED, "1", "tsp", "salt")], TUE, ticks)).toMatchObject([{ checked: false }]);
+  });
+
+  it("ignores a tick that counts from before the meals it's given", () => {
+    const ticks = (date: string) => [`ground beef|9 lb|${date}`];
+    expect(list([meal(MON, "1")], MON, ticks("2026-02-23"))).toMatchObject([{ checked: true }]);
+    expect(list([meal(MON, "1")], MON, ticks("2026-02-22"))).toMatchObject([{ checked: false }]);
+  });
+
+  it("still honors ticks saved without a date, and doesn't mix up similar names", () => {
+    expect(list([meal(MON, "1")], MON, ["ground beef|1 lb"])).toMatchObject([{ checked: true }]);
+    expect(list([meal(MON, "1")], MON, ["ground beef|2 lb"])).toMatchObject([{ checked: false }]);
+    expect(list([meal(MON, "1", "lb", "beef")], MON, [`beef stock|9 lb|${MON}`])).toMatchObject([{ checked: false }]);
+  });
+
+  it("unticks an item whatever quantity it was ticked at", () => {
+    const state = { checked: [`egg|4|${MON}`, `eggplant|1|${MON}`], items: [] };
+    expect(applyShoppingAction(state, { type: "check", key: `egg|2|${TUE}`, checked: false }).checked).toEqual([`eggplant|1|${MON}`]);
   });
 });
 

@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { fail, handle } from "@/lib/api-route";
 import { connectDB } from "@/lib/mongodb";
-import { isRealRecipe, nextDateKeys } from "@/lib/meals";
+import { daysAgo, isRealRecipe, nextDateKeys } from "@/lib/meals";
 import { loadMeals } from "@/lib/plan";
 import { requirePlanId } from "@/lib/session";
-import { AISLES, buildShoppingList } from "@/lib/shopping";
+import { AISLES, TICK_DAYS, shoppingListFor } from "@/lib/shopping";
 import { getShoppingState } from "@/lib/shopping-store";
 import { dateParamSchema } from "@/lib/validations";
 
@@ -21,14 +21,16 @@ export async function GET(req: NextRequest) {
     await connectDB();
 
     const [year, month, day] = parsed.data.from.split("-").map(Number);
-    const dates = nextDateKeys(parsed.data.days, new Date(year, month - 1, day));
-    const [meals, shopping] = await Promise.all([loadMeals(auth.planId, dates), getShoppingState(auth.planId)]);
+    const from = new Date(year, month - 1, day);
+    const dates = nextDateKeys(parsed.data.days, from);
+    const withPast = [...nextDateKeys(TICK_DAYS, daysAgo(TICK_DAYS, from)), ...dates];
+    const [meals, shopping] = await Promise.all([loadMeals(auth.planId, withPast), getShoppingState(auth.planId)]);
 
-    const recipes = dates.flatMap((date) => meals.get(date)?.recipe ?? []).filter(isRealRecipe);
-    const items = buildShoppingList(recipes, shopping.items).map((item) => ({
-      ...item,
-      checked: shopping.checked.includes(item.key),
-    }));
+    const days = withPast.flatMap((date) => {
+      const recipe = meals.get(date)?.recipe;
+      return recipe && isRealRecipe(recipe) ? [{ date, ingredients: recipe.ingredients }] : [];
+    });
+    const items = shoppingListFor(days, dates[0], shopping);
     return NextResponse.json({
       days: dates.map((date) => ({ date, meal: meals.get(date) ?? null })),
       shopping: AISLES.map((aisle) => ({ aisle, items: items.filter((i) => i.aisle === aisle) })).filter(

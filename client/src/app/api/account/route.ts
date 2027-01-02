@@ -10,6 +10,21 @@ import { Recipe } from "@/models/Recipe";
 import { Restaurant } from "@/models/Restaurant";
 import { ShoppingList } from "@/models/ShoppingList";
 
+// GET /api/account — name and email, which the website has in its session, for the iOS app
+export async function GET() {
+  const auth = await requireUserId();
+  if (auth.error) return auth.error;
+
+  return handle("GET /api/account", async () => {
+    const db = (await clientPromise).db();
+    const user = await db
+      .collection("users")
+      .findOne({ _id: new ObjectId(auth.userId) }, { projection: { name: 1, email: 1 } });
+    if (!user) return fail("Not found", 404);
+    return NextResponse.json({ name: user.name ?? null, email: user.email ?? null });
+  });
+}
+
 // PATCH /api/account — update name
 export async function PATCH(req: NextRequest) {
   const auth = await requireUserId();

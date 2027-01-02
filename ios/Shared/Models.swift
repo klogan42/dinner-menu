@@ -34,6 +34,24 @@ struct Recipe: Codable, Hashable, Identifiable {
     var isReal: Bool { isEatOut != true && isLeftovers != true }
 }
 
+struct Restaurant: Codable, Hashable, Identifiable {
+    var id: String
+    var name: String
+    var cuisine: String
+    /// Out of 5, or 0 for none.
+    var rating: Double
+    var notes: String
+    var isFavorite: Bool
+}
+
+struct HouseholdMember: Codable, Hashable, Identifiable {
+    var id: String
+    var name: String
+    var isYou: Bool
+    /// The person whose plan it is. Everyone else joined it.
+    var isOwner: Bool
+}
+
 struct Meal: Codable, Hashable {
     var recipe: Recipe
     var restaurantName: String?
@@ -54,6 +72,48 @@ struct PlanDay: Codable, Hashable, Identifiable {
     var date: String
     var meal: Meal?
     var id: String { date }
+}
+
+/// What a day holds as GET /api/mealhistory has it: ids only, which changing a day needs.
+struct MealEntry: Codable, Hashable {
+    var recipeId: String?
+    var restaurantId: String?
+    var leftoversOfId: String?
+    /// Randomize and Clear leave locked days alone.
+    var locked: Bool?
+}
+
+/// One day's new meal, as PUT /api/mealhistory takes it. No recipe clears the day.
+struct MealChange: Encodable, Hashable {
+    var date: String
+    var recipeId: String?
+    /// Where, when eating out. Leaving this or `leftoversOfId` out removes what was there.
+    var restaurantId: String?
+    var leftoversOfId: String?
+    /// Nil keeps it as it was.
+    var locked: Bool?
+
+    private enum CodingKeys: String, CodingKey { case date, recipeId, restaurantId, leftoversOfId, locked }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(date, forKey: .date)
+        // The server tells "clear this day" (null) apart from a missing field
+        try c.encode(recipeId, forKey: .recipeId)
+        try c.encodeIfPresent(restaurantId, forKey: .restaurantId)
+        try c.encodeIfPresent(leftoversOfId, forKey: .leftoversOfId)
+        try c.encodeIfPresent(locked, forKey: .locked)
+    }
+}
+
+extension MealChange {
+    /// Makes a day the same as an entry. Used to put a day back, or to copy one to another.
+    init(_ date: String, like entry: MealEntry?) {
+        self.init(
+            date: date, recipeId: entry?.recipeId, restaurantId: entry?.restaurantId,
+            leftoversOfId: entry?.leftoversOfId, locked: entry?.locked ?? false
+        )
+    }
 }
 
 struct ShoppingItem: Codable, Hashable, Identifiable {
@@ -78,6 +138,16 @@ struct Plan: Codable, Hashable {
     var shopping: [ShoppingAisle]
 
     func day(_ key: String) -> PlanDay? { days.first { $0.date == key } }
+
+    /// What's left to buy, as plain text to send or print.
+    var shoppingText: String {
+        shopping.compactMap { group in
+            let items = group.items.filter { !$0.checked }
+            guard !items.isEmpty else { return nil }
+            return ([group.aisle] + items.map { "- \($0.name)\($0.amount.isEmpty ? "" : ": \($0.amount)")" }).joined(separator: "\n")
+        }
+        .joined(separator: "\n\n")
+    }
 }
 
 /// One change to the shopping list, as PATCH /api/shopping-list takes it. Safe to send twice.
@@ -85,6 +155,8 @@ enum ShoppingAction: Codable, Hashable {
     case check(key: String, checked: Bool)
     case add(id: String, name: String)
     case remove(id: String)
+    /// Unticks everything and removes the typed-in items that were ticked.
+    case reset
 
     private enum CodingKeys: String, CodingKey { case type, key, checked, id, name }
 
@@ -94,6 +166,7 @@ enum ShoppingAction: Codable, Hashable {
         case "check": self = .check(key: try c.decode(String.self, forKey: .key), checked: try c.decode(Bool.self, forKey: .checked))
         case "add": self = .add(id: try c.decode(String.self, forKey: .id), name: try c.decode(String.self, forKey: .name))
         case "remove": self = .remove(id: try c.decode(String.self, forKey: .id))
+        case "reset": self = .reset
         case let other: throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "Unknown action \(other)")
         }
     }
@@ -112,6 +185,8 @@ enum ShoppingAction: Codable, Hashable {
         case let .remove(id):
             try c.encode("remove", forKey: .type)
             try c.encode(id, forKey: .id)
+        case .reset:
+            try c.encode("reset", forKey: .type)
         }
     }
 }
@@ -138,6 +213,12 @@ extension Plan {
         case let .remove(id):
             for a in shopping.indices { shopping[a].items.removeAll { $0.customId == id } }
             shopping.removeAll { $0.items.isEmpty }
+        case .reset:
+            for a in shopping.indices {
+                shopping[a].items.removeAll { $0.customId != nil && $0.checked }
+                for i in shopping[a].items.indices { shopping[a].items[i].checked = false }
+            }
+            shopping.removeAll { $0.items.isEmpty }
         }
     }
 }
@@ -155,5 +236,22 @@ enum DateKey {
         let parts = key.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
         return Calendar(identifier: .gregorian).date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    /// The day a number of days after another, or before it when negative.
+    static func adding(_ days: Int, to key: String) -> String {
+        guard let start = date(key), let day = Calendar(identifier: .gregorian).date(byAdding: .day, value: days, to: start) else { return key }
+        return make(day)
+    }
+
+    /// Days in a row, starting a number of days from today, or before it when negative.
+    static func days(_ count: Int, from offset: Int = 0) -> [String] {
+        let today = make()
+        return (0..<count).map { adding(offset + $0, to: today) }
+    }
+
+    /// Like "Tuesday, January 5".
+    static func long(_ key: String) -> String {
+        date(key)?.formatted(.dateTime.weekday(.wide).month(.wide).day()) ?? key
     }
 }

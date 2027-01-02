@@ -37,6 +37,14 @@ describe("PATCH /api/shopping-list", () => {
     expect(list.updateOne).toHaveBeenCalledWith({ userId: "u1" }, { $set: { checked: [] }, $pull: { items: { id: { $in: ["1"] } } } });
   });
 
+  it("unticks an item whatever quantity it was ticked at", async () => {
+    await patch({ type: "check", key: "half (and) half|1 cup|2026-03-02", checked: false });
+    const key = { $regex: "^half \\(and\\) half\\|" };
+    expect(list.updateOne.mock.calls).toEqual([[{ userId: "u1" }, { $pull: { checked: { key } } }]]);
+    await patch({ type: "check", key: "custom:1", checked: false });
+    expect(list.updateOne).toHaveBeenLastCalledWith({ userId: "u1" }, { $pull: { checked: { key: "custom:1" } } });
+  });
+
   it("rejects unknown actions and blank items", async () => {
     expect((await patch({ type: "drop" })).status).toBe(400);
     expect((await patch({ type: "add", id: "1", name: "  " })).status).toBe(400);

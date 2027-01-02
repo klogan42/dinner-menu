@@ -3,7 +3,7 @@ import { fail, handle } from "@/lib/api-route";
 import { connectDB } from "@/lib/mongodb";
 import { ShoppingList, IShoppingList } from "@/models/ShoppingList";
 import { requirePlanId } from "@/lib/session";
-import { customKey } from "@/lib/shopping";
+import { customKey, itemPrefix } from "@/lib/shopping";
 import { getShoppingState } from "@/lib/shopping-store";
 import { shoppingActionSchema } from "@/lib/validations";
 
@@ -31,13 +31,16 @@ export async function PATCH(req: NextRequest) {
     const upsert = { upsert: true };
 
     switch (action.type) {
-      case "check":
-        await ShoppingList.updateOne(filter, { $pull: { checked: { key: action.key } } });
+      case "check": {
+        // Names in keys hold only letters, digits and spaces, but the key comes from the client
+        const prefix = itemPrefix(action.key)?.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+        await ShoppingList.updateOne(filter, { $pull: { checked: { key: prefix ? { $regex: `^${prefix}` } : action.key } } });
         if (action.checked) {
           const entry = { key: action.key, at: new Date() };
           await ShoppingList.updateOne(filter, { $push: { checked: { $each: [entry], $slice: -MAX_ENTRIES } } }, upsert);
         }
         break;
+      }
       case "add": {
         const item = { id: action.id, name: action.name };
         // Sent again after a lost connection, it must not be added twice

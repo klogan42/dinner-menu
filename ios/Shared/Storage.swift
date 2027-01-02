@@ -65,12 +65,18 @@ enum TokenStore {
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
+    /// Changes the name kept with a name-only plan, without letting go of its token.
+    static func rename(_ guest: GuestPlan) {
+        SecItemUpdate(query as CFDictionary, [kSecAttrLabel: guest.name] as CFDictionary)
+    }
+
     static func clear() {
         SecItemDelete(query as CFDictionary)
     }
 }
 
-/// The last plan loaded and the shopping changes not yet sent, shared with the widget.
+/// What was last loaded, for when there's no connection, and the shopping changes not yet sent. The widget
+/// uses the plan too.
 enum LocalStore {
     private static func url(_ name: String) -> URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppConfig.appGroup)?.appending(path: name)
@@ -96,8 +102,19 @@ enum LocalStore {
         set { write(newValue, "outbox.json") }
     }
 
+    static var recipes: [Recipe] {
+        get { read([Recipe].self, "recipes.json") ?? [] }
+        set { write(newValue, "recipes.json") }
+    }
+
+    /// Nil until they've loaded once.
+    static var restaurants: [Restaurant]? {
+        get { read([Restaurant].self, "restaurants.json") }
+        set { newValue.map { write($0, "restaurants.json") } }
+    }
+
     static func clear() {
-        for name in ["plan.json", "outbox.json"] {
+        for name in ["plan.json", "outbox.json", "recipes.json", "restaurants.json"] {
             if let url = url(name) { try? FileManager.default.removeItem(at: url) }
         }
     }

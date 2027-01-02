@@ -37,7 +37,12 @@ enum PlanBackup {
         item[kSecValueData] = data
         item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlock
         let status = SecItemAdd(item as CFDictionary, nil)
-        return status == errSecSuccess || status == errSecDuplicateItem
+        guard status == errSecDuplicateItem else { return status == errSecSuccess }
+        // There's a copy already, and it opens the plan even if its name can't be brought up to date
+        var saved = query
+        saved[kSecAttrAccount] = plan.id
+        SecItemUpdate(saved as CFDictionary, [kSecValueData: data] as CFDictionary)
+        return true
     }
 
     static func remove(_ plan: GuestPlan) {

@@ -12,7 +12,6 @@ struct RecipeFormView: View {
 
     /// The recipe being edited, or nil to add a new one.
     var editing: Recipe?
-    var onSave: (Recipe) -> Void = { _ in }
 
     @State private var link = ""
     @FocusState private var isLinkFocused: Bool
@@ -32,6 +31,10 @@ struct RecipeFormView: View {
     @State private var recipe = API.NewRecipe(title: "")
     @State private var ingredients = ""
     @State private var steps = ""
+    /// Apart from `recipe`, so reading a photo or link doesn't lose them.
+    @State private var tags: [String] = []
+    /// Still being typed. Saving adds it, so it isn't lost when Return wasn't pressed.
+    @State private var newTag = ""
     @State private var work: Work?
     @State private var errorMessage: String?
     /// False until the latest copy of the recipe being edited has arrived.
@@ -158,6 +161,7 @@ struct RecipeFormView: View {
             Stepper("Cook: \(recipe.cookTimeMinutes) min", value: $recipe.cookTimeMinutes, in: 0...10000, step: 5)
             Stepper("Serves \(recipe.servings)", value: $recipe.servings, in: 1...100)
         }
+        TagsSection(tags: $tags, newTag: $newTag)
     }
 
     private var linkField: some View {
@@ -281,7 +285,9 @@ struct RecipeFormView: View {
     private func load() async {
         guard let editing, !isLoaded, work == nil else { return }
         await run(.loading) {
-            fill(from: API.NewRecipe(try await API.signedIn().recipe(editing.id)))
+            let latest = API.NewRecipe(try await API.signedIn().recipe(editing.id))
+            fill(from: latest)
+            tags = latest.tags ?? []
             isLoaded = true
         }
     }
@@ -328,6 +334,9 @@ struct RecipeFormView: View {
             var new = recipe
             new.title = String(title.prefix(255))
             new.description = String(recipe.description.prefix(2000))
+            tags.addTag(newTag)
+            newTag = ""
+            new.tags = tags
             new.steps = readSteps()
             guard new.steps.count <= 50 else {
                 errorMessage = "Please keep it to 50 steps."
@@ -339,9 +348,9 @@ struct RecipeFormView: View {
             }
             new.ingredients = try await readIngredients()
             if let editing {
-                onSave(try await model.updateRecipe(editing.id, to: new))
+                try await model.updateRecipe(editing.id, to: new)
             } else {
-                onSave(try await model.addRecipe(new))
+                try await model.addRecipe(new)
             }
             dismiss()
         }
@@ -358,6 +367,61 @@ struct RecipeFormView: View {
         } catch {
             errorMessage = "Check your connection and try again."
         }
+    }
+}
+
+/// Words like "quick" or "soup" to find recipes by.
+private struct TagsSection: View {
+    @Environment(AppModel.self) private var model
+    @Binding var tags: [String]
+    @Binding var newTag: String
+    @FocusState private var isTyping: Bool
+
+    private var others: [String] { model.tagsInUse.filter { !tags.contains($0) } }
+
+    var body: some View {
+        Section("Tags") {
+            ForEach(tags, id: \.self) { tag in
+                HStack {
+                    Text(tag)
+                    Spacer()
+                    Button("Remove \(tag)", systemImage: "minus.circle.fill") { tags.removeAll { $0 == tag } }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if tags.count < [String].tagLimit {
+                HStack {
+                    TextField("Add a tag, like quick or soup", text: $newTag)
+                        .focused($isTyping)
+                        .textInputAutocapitalization(.never)
+                        .submitLabel(.done)
+                        .onSubmit {
+                            tags.addTag(newTag)
+                            newTag = ""
+                            isTyping = true
+                        }
+                    if !others.isEmpty {
+                        Menu("Choose", systemImage: "tag") {
+                            ForEach(others, id: \.self) { tag in Button(tag) { tags.addTag(tag) } }
+                        }
+                        .labelStyle(.iconOnly)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private extension [String] {
+    /// As many as the server allows.
+    static let tagLimit = 20
+
+    /// Adds a tag the way the website does, in lowercase and only once.
+    mutating func addTag(_ text: String) {
+        let tag = String(text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().prefix(50))
+        if !tag.isEmpty && !contains(tag) && count < Self.tagLimit { append(tag) }
     }
 }
 
